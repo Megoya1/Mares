@@ -1,0 +1,45 @@
+{
+  "id": "/?source=pwa",
+  "name": "Design OS — استوديو التدريب المهني",
+  "short_name": "Design OS",
+  "description": "سبرنت تصميم بمواعيد تسليم حقيقية: بريفات عميل بدل المحاضرات، مراجعة مدير فني مباشرة، وملف أعمال جاهز للعرض.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
+  "background_color": "#0B0C12",
+  "theme_color": "#0B0C12",
+  "categories": ["education", "productivity", "design"],
+  "prefer_related_applications": false,
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-256.png", "sizes": "256x256", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-384.png", "sizes": "384x384", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icons/mark.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    {
+      "name": "متتبّع السبرنت",
+      "short_name": "السبرنت",
+      "url": "/dashboard?source=shortcut",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "غرفة المراجعة المباشرة",
+      "short_name": "المراجعة",
+      "url": "/review-room?source=shortcut",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "مصدّر الأعمال",
+      "short_name": "الأعمال",
+      "url": "/portfolio?source=shortcut",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

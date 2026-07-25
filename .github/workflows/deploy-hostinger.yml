@@ -1,0 +1,118 @@
+name: Deploy to Hostinger
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Deployment target'
+        required: true
+        default: 'static'
+        type: choice
+        options: [static, node]
+
+concurrency:
+  group: deploy-hostinger
+  cancel-in-progress: false
+
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Shared hosting (public_html) — static export over SFTP.
+  # Requires repository secrets:
+  #   HOSTINGER_SFTP_HOST, HOSTINGER_SFTP_USER, HOSTINGER_SFTP_PASSWORD,
+  #   HOSTINGER_SFTP_PORT (usually 65002), HOSTINGER_REMOTE_PATH,
+  #   plus the NEXT_PUBLIC_* values below.
+  # ---------------------------------------------------------------------------
+  static:
+    name: Static export → public_html
+    if: github.event_name == 'push' || inputs.target == 'static'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build static export
+        env:
+          DESIGN_OS_OUTPUT: export
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_SITE_URL: ${{ secrets.NEXT_PUBLIC_SITE_URL }}
+        run: npm run build
+
+      # Apache/LiteSpeed needs these to serve the PWA correctly: long-cache the
+      # hashed assets, never cache the service worker, and set the manifest type.
+      - name: Add .htaccess
+        run: cp deploy/hostinger/.htaccess out/.htaccess
+
+      - name: Upload via SFTP
+        uses: wlixcc/SFTP-Deploy-Action@v1.2.4
+        with:
+          server: ${{ secrets.HOSTINGER_SFTP_HOST }}
+          username: ${{ secrets.HOSTINGER_SFTP_USER }}
+          password: ${{ secrets.HOSTINGER_SFTP_PASSWORD }}
+          port: ${{ secrets.HOSTINGER_SFTP_PORT }}
+          local_path: './out/*'
+          remote_path: ${{ secrets.HOSTINGER_REMOTE_PATH }}
+          sftp_only: true
+          delete_remote_files: false
+
+  # ---------------------------------------------------------------------------
+  # Node.js hosting / VPS — standalone server, keeps the /api routes (and so the
+  # Gemini audit endpoints). This is the recommended target.
+  # ---------------------------------------------------------------------------
+  node:
+    name: Standalone build → Node hosting
+    if: inputs.target == 'node'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build standalone
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_SITE_URL: ${{ secrets.NEXT_PUBLIC_SITE_URL }}
+        run: npm run build
+
+      # `standalone` emits a self-contained server; public/ and .next/static are
+      # not copied into it by Next, so they are assembled here.
+      - name: Assemble release
+        run: |
+          mkdir -p release
+          cp -r .next/standalone/. release/
+          mkdir -p release/.next
+          cp -r .next/static release/.next/static
+          cp -r public release/public
+          cp deploy/hostinger/ecosystem.config.cjs release/
+
+      - name: Upload via SFTP
+        uses: wlixcc/SFTP-Deploy-Action@v1.2.4
+        with:
+          server: ${{ secrets.HOSTINGER_SFTP_HOST }}
+          username: ${{ secrets.HOSTINGER_SFTP_USER }}
+          password: ${{ secrets.HOSTINGER_SFTP_PASSWORD }}
+          port: ${{ secrets.HOSTINGER_SFTP_PORT }}
+          local_path: './release/*'
+          remote_path: ${{ secrets.HOSTINGER_REMOTE_PATH }}
+          sftp_only: true
