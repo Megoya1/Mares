@@ -185,7 +185,7 @@ export function CaseStudyView({ data, className }: { data: CaseStudyData; classN
                 {item.reviewer_notes ? (
                   <blockquote className="mt-6 rounded-e-xl border-s-2 border-accent/60 bg-accent-wash py-3.5 ps-4 pe-3">
                     <p className="text-[10.5px] font-semibold text-accent-ink">
-                      ملاحظة المديرة الفنية
+                      ملاحظة المدير الفني
                     </p>
                     <p className="mt-1.5 text-[13px] leading-[1.85] text-fg/90">
                       {item.reviewer_notes}

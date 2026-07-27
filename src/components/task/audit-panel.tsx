@@ -39,7 +39,7 @@ export function AuditPanel({ status, audit }: { status: AuditState; audit: Audit
         </p>
         <p className="mt-1.5 text-[12.5px] leading-6 text-subtle">
           بعد التسليم يُفحص عملك بنيويًا — المحاذاة، سلّم المسافات، التباين، عدد الخطوط والألوان —
-          وتظهر النتيجة هنا قبل أن تراها المديرة الفنية.
+          وتظهر النتيجة هنا قبل أن يراها المدير الفني.
         </p>
       </div>
     );
@@ -76,7 +76,7 @@ export function AuditPanel({ status, audit }: { status: AuditState; audit: Audit
           لم يكتمل التدقيق الآلي
         </p>
         <p className="mt-1.5 text-[12.5px] leading-5 text-subtle">
-          هذا لا يؤثر على تسليمك. المديرة الفنية ستراجع العمل كما هو.
+          هذا لا يؤثر على تسليمك. المدير الفني سيراجع العمل كما هو.
         </p>
       </div>
     );

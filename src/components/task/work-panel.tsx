@@ -202,7 +202,7 @@ export function WorkPanel({
 
           <div className="mt-4">
             <label htmlFor="notes" className="text-[12.5px] font-medium text-muted">
-              ملاحظاتك للمديرة الفنية
+              ملاحظاتك للمدير الفني
             </label>
             <textarea
               id="notes"
@@ -232,7 +232,7 @@ export function WorkPanel({
         <Card>
           <CardHeader
             icon={<Users className="size-[18px]" />}
-            title="ملاحظات المديرة الفنية"
+            title="ملاحظات المدير الفني"
             subtitle={submission.reviewed_at ? formatRelative(submission.reviewed_at) : undefined}
             action={
               submission.score != null ? (

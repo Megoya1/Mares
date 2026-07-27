@@ -188,7 +188,7 @@ function RsvpBlock({ session }: { session: ReviewSession }) {
 
           <div>
             <label htmlFor="question" className="text-[11.5px] font-medium text-muted">
-              سؤالك المحدد للمديرة الفنية
+              سؤالك المحدد للمدير الفني
             </label>
             <textarea
               id="question"
