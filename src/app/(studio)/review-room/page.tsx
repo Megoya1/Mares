@@ -170,7 +170,7 @@ function RsvpBlock({ session }: { session: ReviewSession }) {
               id="piece"
               value={pieceId || (rsvp?.submission_id ?? '')}
               onChange={(event) => setPieceId(event.target.value)}
-              className="mt-1.5 h-10 w-full rounded-xl bg-raised px-3 text-[13px] text-fg outline-none hairline focus:ring-2 focus:ring-brand-500/40"
+              className="mt-1.5 h-10 w-full rounded-xl bg-raised px-3 text-[13px] text-fg outline-none hairline focus:ring-2 focus:ring-accent/42"
             >
               <option value="">— اختر تسليمًا —</option>
               {submittedWork.map((row) => (
@@ -196,7 +196,7 @@ function RsvpBlock({ session }: { session: ReviewSession }) {
               value={question || (rsvp?.question ?? '')}
               onChange={(event) => setQuestion(event.target.value)}
               placeholder="مثال: هل الشبكة تنكسر عندما يطول العنوان العربي؟ وما البديل؟"
-              className="mt-1.5 w-full resize-y rounded-xl bg-raised px-3.5 py-2.5 text-[13px] leading-6 text-fg outline-none hairline placeholder:text-subtle focus:ring-2 focus:ring-brand-500/40"
+              className="mt-1.5 w-full resize-y rounded-xl bg-raised px-3.5 py-2.5 text-[13px] leading-6 text-fg outline-none hairline placeholder:text-subtle focus:ring-2 focus:ring-accent/42"
             />
           </div>
 
@@ -315,7 +315,7 @@ export default function ReviewRoomPage() {
                 <div>
                   {/* Director */}
                   <div className="flex items-center gap-3.5 rounded-xl bg-sunken p-4">
-                    <span className="grid size-12 shrink-0 place-items-center rounded-full bg-brand-500/15 text-[16px] font-bold text-brand-400">
+                    <span className="grid size-12 shrink-0 place-items-center rounded-full bg-accent-wash text-[16px] font-bold text-accent-ink">
                       {next.director_name.charAt(0)}
                     </span>
                     <div className="min-w-0">
@@ -345,7 +345,7 @@ export default function ReviewRoomPage() {
                                 className="absolute top-6 bottom-0 start-[11px] w-px bg-line"
                               />
                             ) : null}
-                            <span className="relative z-10 mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-raised text-[10.5px] font-semibold text-brand-400 ring-1 ring-inset ring-brand-500/25">
+                            <span className="relative z-10 mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-raised text-[10.5px] font-semibold text-accent-ink ring-1 ring-inset ring-accent/28">
                               <span className="num">{index + 1}</span>
                             </span>
                             <div className="min-w-0 flex-1">

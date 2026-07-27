@@ -3,9 +3,12 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type {
   AuditResult,
+  ChallengeUnlock,
   CreditLedgerEntry,
+  HintReveal,
   Portfolio,
   PortfolioItem,
+  Purchase,
   ReviewSession,
   SprintDay,
   Submission,
@@ -13,26 +16,32 @@ import type {
 } from '@/types/database';
 
 /**
- * Local-first store.
+ * Local read cache.
  *
- * The browser database is the app's source of truth for *reading*: every screen
- * renders from IndexedDB, and the network is a background refresh. That is what
- * makes the studio usable in a lift, on hotel wifi, or on a metered connection
- * — and it means "demo mode" (no Supabase configured) is simply the offline
- * path that never reconciles.
+ * Every screen renders from IndexedDB and the network is a background refresh.
+ * That is a *performance* decision, not an offline feature: the first paint
+ * never waits on a round trip, a dropped request never blanks a screen, and
+ * "demo mode" (no Supabase configured) is simply this cache with nothing to
+ * reconcile against.
  *
- * Writes go to IndexedDB **and** the outbox in the same transaction-ish flow,
- * so a submission composed offline survives a hard reload and replays exactly
- * once (the server dedupes on `client_uuid`).
+ * The platform does **not** promise offline use. Media is not pre-cached, files
+ * are not queued for later upload, and there is no background sync — those cost
+ * real money in storage and support for a case that almost never comes up in a
+ * design course. What survives is small: a write queue that retries JSON
+ * mutations through a flaky connection, so a submitted brief is never lost to a
+ * timeout. The server still dedupes on `client_uuid`.
  */
 
 export const DB_NAME = 'design-os';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 export type OutboxKind =
   | 'submission.upsert'
-  | 'submission.file'
-  | 'hint.unlock'
+  | 'hint.reveal'
+  | 'challenge.unlock'
+  | 'purchase.record'
+  | 'subscription.save'
+  | 'profile.save'
   | 'dayOne.complete'
   | 'rsvp.set'
   | 'portfolio.save'
@@ -54,24 +63,9 @@ export interface OutboxEntry {
   nextAttemptAt: number;
 }
 
-export interface QueuedBlob {
-  id: string;
-  /** The submission this file belongs to, by its client-generated uuid. */
-  clientUuid: string;
-  taskId: string;
-  name: string;
-  mime: string;
-  size: number;
-  /** Target path inside the `submissions` bucket. */
-  storagePath: string;
-  blob: Blob;
-  createdAt: number;
-  uploaded: boolean;
-}
-
 export interface CachedTask extends Task {
   cachedAt: number;
-  /** Populated once the hint has been paid for, so it replays offline. */
+  /** Memoised signed URL, so re-opening a tutorial does not re-sign it. */
   hintMedia?: { type: string; url: string; poster?: string; duration_seconds: number } | null;
 }
 
@@ -104,10 +98,11 @@ interface DesignOsDB extends DBSchema {
   ledger: { key: string; value: CreditLedgerEntry };
   sessions: { key: string; value: ReviewSession & { cachedAt: number } };
   rsvps: { key: string; value: { session_id: string; status: string; submission_id: string | null; question: string | null } };
-  hints: { key: string; value: { task_id: string; credits_paid: number; unlocked_at: string } };
+  hints: { key: string; value: HintReveal };
+  unlocks: { key: string; value: ChallengeUnlock };
+  purchases: { key: string; value: Purchase };
   portfolio: { key: string; value: Portfolio & { items: PortfolioItem[]; cachedAt: number } };
   outbox: { key: string; value: OutboxEntry; indexes: { by_status: string; by_group: string } };
-  blobs: { key: string; value: QueuedBlob; indexes: { by_client_uuid: string } };
 }
 
 let dbPromise: Promise<IDBPDatabase<DesignOsDB>> | null = null;
@@ -121,7 +116,23 @@ export function getDb(): Promise<IDBPDatabase<DesignOsDB>> | null {
   if (dbPromise) return dbPromise;
 
   dbPromise = openDB<DesignOsDB>(DB_NAME, DB_VERSION, {
-    upgrade(db) {
+    upgrade(db, oldVersion) {
+      /*
+       * v1 → v2: the blob upload queue is gone (files now upload directly), and
+       * `hints` changed shape when the tutorial stopped being a separate
+       * purchase. Both are caches of server state, so dropping them is safe —
+       * `refreshFromServer` refills them on the next connected load.
+       */
+      if (oldVersion < 2) {
+        // Cast: `blobs` is gone from the schema type, but a v1 database on a
+        // returning device still has the store and it has to be dropped by name.
+        for (const name of ['blobs', 'hints']) {
+          if (db.objectStoreNames.contains(name as 'hints')) {
+            db.deleteObjectStore(name as 'hints');
+          }
+        }
+      }
+
       if (!db.objectStoreNames.contains('meta')) {
         db.createObjectStore('meta', { keyPath: 'key' });
       }
@@ -150,6 +161,12 @@ export function getDb(): Promise<IDBPDatabase<DesignOsDB>> | null {
       if (!db.objectStoreNames.contains('hints')) {
         db.createObjectStore('hints', { keyPath: 'task_id' });
       }
+      if (!db.objectStoreNames.contains('unlocks')) {
+        db.createObjectStore('unlocks', { keyPath: 'task_id' });
+      }
+      if (!db.objectStoreNames.contains('purchases')) {
+        db.createObjectStore('purchases', { keyPath: 'id' });
+      }
       if (!db.objectStoreNames.contains('portfolio')) {
         db.createObjectStore('portfolio', { keyPath: 'id' });
       }
@@ -157,10 +174,6 @@ export function getDb(): Promise<IDBPDatabase<DesignOsDB>> | null {
         const store = db.createObjectStore('outbox', { keyPath: 'id' });
         store.createIndex('by_status', 'status');
         store.createIndex('by_group', 'groupKey');
-      }
-      if (!db.objectStoreNames.contains('blobs')) {
-        const store = db.createObjectStore('blobs', { keyPath: 'id' });
-        store.createIndex('by_client_uuid', 'clientUuid');
       }
     },
     blocked() {
@@ -197,7 +210,7 @@ export async function clearLearnerData(): Promise<void> {
   const db = await getDb();
   if (!db) return;
   const tx = db.transaction(
-    ['submissions', 'ledger', 'rsvps', 'hints', 'portfolio', 'outbox', 'blobs', 'meta'],
+    ['submissions', 'ledger', 'rsvps', 'hints', 'unlocks', 'purchases', 'portfolio', 'outbox', 'meta'],
     'readwrite',
   );
   await Promise.all([
@@ -205,9 +218,10 @@ export async function clearLearnerData(): Promise<void> {
     tx.objectStore('ledger').clear(),
     tx.objectStore('rsvps').clear(),
     tx.objectStore('hints').clear(),
+    tx.objectStore('unlocks').clear(),
+    tx.objectStore('purchases').clear(),
     tx.objectStore('portfolio').clear(),
     tx.objectStore('outbox').clear(),
-    tx.objectStore('blobs').clear(),
     tx.objectStore('meta').clear(),
     tx.done,
   ]);

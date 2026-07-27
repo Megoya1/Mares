@@ -189,7 +189,7 @@ export function PortfolioEditor({
                         className={cn(
                           'flex cursor-pointer items-center gap-3 rounded-xl px-3.5 py-3 transition-colors',
                           on
-                            ? 'bg-brand-500/8 ring-1 ring-inset ring-brand-500/25'
+                            ? 'bg-accent-wash ring-1 ring-inset ring-accent/28'
                             : 'bg-raised hairline hover:bg-sunken',
                         )}
                       >
@@ -208,7 +208,7 @@ export function PortfolioEditor({
                           className={cn(
                             'grid size-[18px] shrink-0 place-items-center rounded-md transition-colors',
                             on
-                              ? 'bg-brand-500 text-white'
+                              ? 'bg-accent text-accent-on'
                               : 'bg-sunken ring-1 ring-inset ring-[var(--hairline)]',
                           )}
                         >
@@ -246,7 +246,7 @@ export function PortfolioEditor({
                   id="pf-title"
                   value={title}
                   onChange={(event) => setTitle(event.target.value)}
-                  className="mt-1.5 h-10 w-full rounded-xl bg-raised px-3.5 text-[13.5px] outline-none hairline focus:ring-2 focus:ring-brand-500/40"
+                  className="mt-1.5 h-10 w-full rounded-xl bg-raised px-3.5 text-[13.5px] outline-none hairline focus:ring-2 focus:ring-accent/42"
                 />
               </div>
 
@@ -259,7 +259,7 @@ export function PortfolioEditor({
                   rows={3}
                   value={headline}
                   onChange={(event) => setHeadline(event.target.value)}
-                  className="mt-1.5 w-full resize-y rounded-xl bg-raised px-3.5 py-2.5 text-[13px] leading-6 outline-none hairline focus:ring-2 focus:ring-brand-500/40"
+                  className="mt-1.5 w-full resize-y rounded-xl bg-raised px-3.5 py-2.5 text-[13px] leading-6 outline-none hairline focus:ring-2 focus:ring-accent/42"
                 />
               </div>
 
@@ -273,7 +273,7 @@ export function PortfolioEditor({
                   value={bio}
                   onChange={(event) => setBio(event.target.value)}
                   placeholder="سطران: ماذا تفعل، وما الذي تريد أن يُوظَّف من أجله."
-                  className="mt-1.5 w-full resize-y rounded-xl bg-raised px-3.5 py-2.5 text-[13px] leading-6 outline-none hairline placeholder:text-subtle focus:ring-2 focus:ring-brand-500/40"
+                  className="mt-1.5 w-full resize-y rounded-xl bg-raised px-3.5 py-2.5 text-[13px] leading-6 outline-none hairline placeholder:text-subtle focus:ring-2 focus:ring-accent/42"
                 />
               </div>
 
@@ -281,7 +281,7 @@ export function PortfolioEditor({
                 <label htmlFor="pf-slug" className="text-[11.5px] font-medium text-muted">
                   الرابط العام
                 </label>
-                <div className="mt-1.5 flex items-center gap-2 rounded-xl bg-raised px-3 hairline focus-within:ring-2 focus-within:ring-brand-500/40">
+                <div className="mt-1.5 flex items-center gap-2 rounded-xl bg-raised px-3 hairline focus-within:ring-2 focus-within:ring-accent/42">
                   <span className="num shrink-0 text-[11px] text-subtle" dir="ltr">
                     /case/
                   </span>
@@ -306,7 +306,7 @@ export function PortfolioEditor({
                   className={cn(
                     'mt-0.5 grid size-[18px] shrink-0 place-items-center rounded-md transition-colors',
                     watermark
-                      ? 'bg-brand-500 text-white'
+                      ? 'bg-accent text-accent-on'
                       : 'bg-raised ring-1 ring-inset ring-[var(--hairline)]',
                   )}
                 >
@@ -334,7 +334,7 @@ export function PortfolioEditor({
                 {items.map((item) => (
                   <div key={item.id} className="rounded-xl bg-sunken p-3.5">
                     <p className="text-[12px] font-semibold">
-                      <span className="num me-1.5 text-brand-400">
+                      <span className="num me-1.5 text-accent-ink">
                         {String(item.day_number).padStart(2, '0')}
                       </span>
                       {item.task_title}
@@ -362,7 +362,7 @@ export function PortfolioEditor({
                               },
                             }))
                           }
-                          className="h-9 w-full rounded-lg bg-raised px-3 text-[12.5px] outline-none hairline placeholder:text-subtle focus:ring-2 focus:ring-brand-500/35"
+                          className="h-9 w-full rounded-lg bg-raised px-3 text-[12.5px] outline-none hairline placeholder:text-subtle focus:ring-2 focus:ring-accent/38"
                         />
                       ))}
                     </div>
@@ -505,7 +505,7 @@ export function PortfolioEditor({
               'يمكنك إلغاء النشر في أي وقت.',
             ].map((line) => (
               <li key={line} className="flex gap-2.5">
-                <span className="mt-2 size-1.5 shrink-0 rounded-full bg-brand-400" />
+                <span className="mt-2 size-1.5 shrink-0 rounded-full bg-accent" />
                 {line}
               </li>
             ))}

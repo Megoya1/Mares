@@ -21,7 +21,7 @@ export function ProgressBar({
 }) {
   const pct = max > 0 ? clamp((value / max) * 100, 0, 100) : 0;
   const tones = {
-    brand: 'bg-brand-500',
+    brand: 'bg-accent',
     credit: 'bg-credit-500',
     success: 'bg-success-500',
     danger: 'bg-danger-500',
@@ -80,7 +80,7 @@ export function ProgressRing({
   const radius = (size - thickness) / 2;
   const circumference = 2 * Math.PI * radius;
   const strokes = {
-    brand: 'stroke-brand-500',
+    brand: 'stroke-accent',
     credit: 'stroke-credit-500',
     success: 'stroke-success-500',
   } as const;

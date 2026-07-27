@@ -31,7 +31,7 @@ export default function OfflinePage() {
 
         <div className="panel mt-8 p-5 text-start">
           <div className="flex items-center gap-2.5">
-            <Layers className="size-[18px] text-brand-400" />
+            <Layers className="size-[18px] text-accent-ink" />
             <h2 className="text-[14px] font-semibold text-fg">ما يعمل الآن بدون اتصال</h2>
           </div>
           <ul className="mt-4 space-y-2.5 text-[13.5px] leading-6 text-muted">

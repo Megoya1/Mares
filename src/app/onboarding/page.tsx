@@ -6,26 +6,20 @@ import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Logo, Sparkle, Target, Trophy } from '@/components/ui/icons';
+import { Check, Clock, Coin, Layers, Logo, Sparkle } from '@/components/ui/icons';
 import { DayOneShock } from '@/components/onboarding/day-one-shock';
 import { useToast } from '@/components/ui/toast';
 import { signUpWithPassword } from '@/lib/auth';
-import { getTask, hasCompletedOnboarding } from '@/lib/data/repo';
-import { DAY_ONE_TASK_ID } from '@/lib/data/content';
+import { hasCompletedOnboarding, setActiveTrack } from '@/lib/data/repo';
+import { TRACKS, TRACK_ORDER, TOTAL_CREDITS_BY_TRACK, type TrackSlug } from '@/lib/data/curriculum';
+import { shockTaskFor } from '@/lib/data/shocks';
 import { isSupabaseConfigured } from '@/lib/env';
-import { metaSet } from '@/lib/offline/db';
+import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type { MicroTaskPayload } from '@/types/database';
 
-type Step = 'identity' | 'account' | 'shock';
+type Step = 'identity' | 'track' | 'account' | 'shock';
 
-const STEP_ORDER: Step[] = ['identity', 'account', 'shock'];
-
-const GOALS = [
-  { id: 'first-job', label: 'أبحث عن أول وظيفة تصميم', icon: <Target className="size-4" /> },
-  { id: 'freelance', label: 'أعمل حرًّا وأريد عملاء أفضل', icon: <Trophy className="size-4" /> },
-  { id: 'switch', label: 'أنتقل إلى التصميم من مجال آخر', icon: <Sparkle className="size-4" /> },
-];
+const STEP_ORDER: Step[] = ['identity', 'track', 'account', 'shock'];
 
 export default function OnboardingPage() {
   const router = useRouter();
@@ -33,12 +27,11 @@ export default function OnboardingPage() {
 
   const [step, setStep] = useState<Step>('identity');
   const [fullName, setFullName] = useState('');
-  const [goal, setGoal] = useState<string>('first-job');
+  const [track, setTrack] = useState<TrackSlug>('foundations');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [payload, setPayload] = useState<MicroTaskPayload | null>(null);
 
   /* A learner who already did the shock should not be made to repeat it. */
   useEffect(() => {
@@ -46,13 +39,6 @@ export default function OnboardingPage() {
       if (await hasCompletedOnboarding()) router.replace('/dashboard');
     })();
   }, [router]);
-
-  useEffect(() => {
-    void (async () => {
-      const task = await getTask(DAY_ONE_TASK_ID);
-      if (task && 'variant' in task.payload) setPayload(task.payload as MicroTaskPayload);
-    })();
-  }, []);
 
   const submitAccount = useCallback(async () => {
     setError(null);
@@ -75,7 +61,7 @@ export default function OnboardingPage() {
       return;
     }
 
-    await metaSet('user.goal', goal);
+    await setActiveTrack(track);
 
     if (result.needsConfirmation) {
       // The account exists but has no session yet. The shock still runs — it is
@@ -89,33 +75,30 @@ export default function OnboardingPage() {
     }
 
     setStep('shock');
-  }, [email, password, fullName, goal, toast]);
+  }, [email, password, fullName, track, toast]);
 
   const stepIndex = STEP_ORDER.indexOf(step);
+  const shock = shockTaskFor(track);
+  const firstName = fullName.trim().split(' ')[0] ?? '';
 
   return (
     <div className="relative min-h-dvh overflow-hidden">
       <div aria-hidden className="grid-bg pointer-events-none absolute inset-0 opacity-70" />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -top-32 start-1/4 size-[520px] rounded-full opacity-20 blur-[120px]"
-        style={{ background: 'radial-gradient(circle, oklch(62% 0.215 285), transparent 70%)' }}
-      />
 
-      <header className="relative mx-auto flex h-16 max-w-3xl items-center justify-between px-5">
+      <header className="relative mx-auto flex h-16 max-w-4xl items-center justify-between px-5">
         <Link href="/" className="flex items-center gap-2.5">
           <Logo className="size-8 rounded-[9px]" />
-          <span className="text-[15px] font-semibold tracking-tight">Design OS</span>
+          <span className="latin text-[15px] font-semibold">Design OS</span>
         </Link>
 
-        {/* Progress pips — three steps, visible from the first frame. */}
-        <div className="flex items-center gap-1.5" aria-label={`الخطوة ${stepIndex + 1} من 3`}>
+        {/* Progress pips — four steps, visible from the first frame. */}
+        <div className="flex items-center gap-1.5" aria-label={`الخطوة ${stepIndex + 1} من 4`}>
           {STEP_ORDER.map((item, index) => (
             <span
               key={item}
               className={cn(
-                'h-1.5 rounded-full transition-all duration-300',
-                index <= stepIndex ? 'w-7 bg-brand-500' : 'w-3 bg-line-strong',
+                'h-1 rounded-full transition-all duration-300',
+                index <= stepIndex ? 'w-7 bg-accent' : 'w-3 bg-line-strong',
               )}
             />
           ))}
@@ -126,7 +109,7 @@ export default function OnboardingPage() {
         id="main"
         className={cn(
           'relative mx-auto px-5 pb-16',
-          step === 'shock' ? 'max-w-5xl pt-6' : 'max-w-md pt-10',
+          step === 'shock' ? 'max-w-5xl pt-6' : step === 'track' ? 'max-w-3xl pt-10' : 'max-w-md pt-10',
         )}
       >
         <AnimatePresence mode="wait">
@@ -139,11 +122,9 @@ export default function OnboardingPage() {
               exit={{ opacity: 0, y: -10 }}
               transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
             >
-              <Badge tone="brand">٦٠ ثانية حتى أول مهمة</Badge>
-              <h1 className="mt-4 text-[clamp(1.6rem,4.6vw,2.2rem)] leading-tight font-bold tracking-tight">
-                باسم مَن نوقّع التسليمات؟
-              </h1>
-              <p className="mt-2.5 text-[14px] leading-7 text-muted">
+              <Badge tone="accent">٦٠ ثانية حتى أول مهمة</Badge>
+              <h1 className="display-2 mt-4">باسم مَن نوقّع التسليمات؟</h1>
+              <p className="measure mt-3 text-[14.5px] leading-[1.85] text-muted">
                 ستُسلّم عملًا لعميل من اليوم الأول. الاسم يظهر على البريفات وعلى ملف أعمالك.
               </p>
 
@@ -156,11 +137,11 @@ export default function OnboardingPage() {
                     return;
                   }
                   setError(null);
-                  setStep('account');
+                  setStep('track');
                 }}
               >
                 <div>
-                  <label htmlFor="fullName" className="text-[12.5px] font-medium text-muted">
+                  <label htmlFor="fullName" className="overline">
                     الاسم
                   </label>
                   <input
@@ -170,40 +151,9 @@ export default function OnboardingPage() {
                     value={fullName}
                     onChange={(event) => setFullName(event.target.value)}
                     placeholder="مثال: سارة العبدالله"
-                    className="mt-2 h-12 w-full rounded-xl bg-raised px-4 text-[15px] text-fg outline-none hairline transition-colors placeholder:text-subtle focus:ring-2 focus:ring-brand-500/40"
+                    className="mt-2 h-12 w-full rounded-xl bg-raised px-4 text-[15px] text-fg outline-none hairline transition-colors placeholder:text-subtle focus:ring-2 focus:ring-accent/40"
                   />
                 </div>
-
-                <fieldset>
-                  <legend className="text-[12.5px] font-medium text-muted">
-                    ما الذي تريده من هذا السبرنت؟
-                  </legend>
-                  <div className="mt-2 space-y-2">
-                    {GOALS.map((option) => (
-                      <button
-                        key={option.id}
-                        type="button"
-                        onClick={() => setGoal(option.id)}
-                        className={cn(
-                          'flex w-full items-center gap-3 rounded-xl px-4 py-3.5 text-start text-[13.5px] transition-all',
-                          goal === option.id
-                            ? 'bg-brand-500/12 font-medium text-brand-400 ring-1 ring-inset ring-brand-500/35'
-                            : 'bg-raised text-muted hairline hover:text-fg',
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            'grid size-8 place-items-center rounded-lg',
-                            goal === option.id ? 'bg-brand-500/18' : 'bg-sunken',
-                          )}
-                        >
-                          {option.icon}
-                        </span>
-                        {option.label}
-                      </button>
-                    ))}
-                  </div>
-                </fieldset>
 
                 {error ? <p className="text-[12.5px] text-danger-400">{error}</p> : null}
 
@@ -214,10 +164,115 @@ export default function OnboardingPage() {
 
               <p className="mt-6 text-center text-[12.5px] text-subtle">
                 لديك حساب؟{' '}
-                <Link href="/login" className="font-medium text-brand-400 hover:underline">
+                <Link href="/login" className="font-medium text-accent-ink hover:underline">
                   الدخول
                 </Link>
               </p>
+            </motion.div>
+          ) : null}
+
+          {/* ---------------------------------------------------------- track */}
+          {step === 'track' ? (
+            <motion.div
+              key="track"
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+            >
+              <Badge tone="neutral">
+                <Layers className="size-3.5" />
+                ثلاثة مسارات · ١٤ يومًا لكل مسار
+              </Badge>
+              <h1 className="display-2 mt-4">{firstName ? `من أين تبدأ، ${firstName}؟` : 'من أين تبدأ؟'}</h1>
+              <p className="measure mt-3 text-[14.5px] leading-[1.85] text-muted">
+                يمكنك إكمال المسارات الثلاثة لاحقًا. ابدأ بما يخدم عملك القادم — والأسس هي الأساس
+                لما بعدها.
+              </p>
+
+              <div className="mt-8 grid gap-3">
+                {TRACK_ORDER.map((slug, index) => {
+                  const meta = TRACKS[slug];
+                  const selected = track === slug;
+                  const prereq = meta.prerequisite ? TRACKS[meta.prerequisite].title : null;
+
+                  return (
+                    <button
+                      key={slug}
+                      type="button"
+                      onClick={() => setTrack(slug)}
+                      className={cn(
+                        'group relative overflow-hidden rounded-[var(--radius-card)] p-5 text-start transition-all duration-200',
+                        selected
+                          ? 'bg-surface ring-2 ring-accent shadow-ambient'
+                          : 'bg-surface/60 hairline hover:bg-surface',
+                      )}
+                    >
+                      <span
+                        aria-hidden
+                        className="numeral-xl pointer-events-none absolute -top-3 end-4 select-none"
+                      >
+                        {String(index + 1).padStart(2, '0')}
+                      </span>
+
+                      <span className="relative flex items-start gap-3.5">
+                        <span
+                          className={cn(
+                            'mt-0.5 grid size-5 shrink-0 place-items-center rounded-full transition-colors',
+                            selected
+                              ? 'bg-accent text-accent-on'
+                              : 'bg-sunken ring-1 ring-inset ring-[var(--hairline)]',
+                          )}
+                        >
+                          {selected ? <Check className="size-3" /> : null}
+                        </span>
+
+                        <span className="min-w-0 flex-1">
+                          <span className="flex flex-wrap items-center gap-2">
+                            <span className="title text-[16px]">{meta.title}</span>
+                            {prereq ? (
+                              <Badge tone="neutral">يُفضّل بعد {prereq}</Badge>
+                            ) : (
+                              <Badge tone="accent">ابدأ هنا</Badge>
+                            )}
+                          </span>
+                          <span className="mt-1 block text-[12px] text-subtle">{meta.subtitle}</span>
+                          <span className="measure mt-2.5 block text-[13px] leading-[1.8] text-muted">
+                            {meta.description}
+                          </span>
+
+                          <span className="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11.5px] text-subtle">
+                            <span className="flex items-center gap-1.5">
+                              <Layers className="size-3.5" />
+                              <span className="num">14</span> مهمة
+                            </span>
+                            <span className="flex items-center gap-1.5">
+                              <Coin className="size-3.5" />
+                              <span className="num">
+                                {formatNumber(TOTAL_CREDITS_BY_TRACK[slug])}
+                              </span>{' '}
+                              كريدت
+                            </span>
+                            <span className="flex items-center gap-1.5">
+                              <Clock className="size-3.5" />
+                              صعوبة <span className="num">{meta.difficulty}</span>/5
+                            </span>
+                          </span>
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mt-7 flex items-center gap-3">
+                <Button size="lg" className="flex-1" onClick={() => setStep('account')}>
+                  اخترتُ {TRACKS[track].title}
+                </Button>
+                <Button size="lg" variant="ghost" onClick={() => setStep('identity')}>
+                  رجوع
+                </Button>
+              </div>
             </motion.div>
           ) : null}
 
@@ -233,11 +288,10 @@ export default function OnboardingPage() {
               <Badge tone="credit" icon={<Sparkle className="size-3.5" />}>
                 ١٠٠ كريدت ترحيبي
               </Badge>
-              <h1 className="mt-4 text-[clamp(1.6rem,4.6vw,2.2rem)] leading-tight font-bold tracking-tight">
-                {`أهلًا ${fullName.trim().split(' ')[0] ?? ''}. حساب واحد وننتهي.`}
-              </h1>
-              <p className="mt-2.5 text-[14px] leading-7 text-muted">
-                نحتاج البريد لحفظ تسليماتك ولإرسال موعد جلسة النقد المباشرة.
+              <h1 className="display-2 mt-4">حساب واحد وننتهي.</h1>
+              <p className="measure mt-3 text-[14.5px] leading-[1.85] text-muted">
+                نحتاج البريد لحفظ تسليماتك ولإرسال موعد جلسة النقد المباشرة مع {' '}
+                <span className="font-medium text-fg">ماجد أحمد</span>.
               </p>
 
               <form
@@ -248,7 +302,7 @@ export default function OnboardingPage() {
                 }}
               >
                 <div>
-                  <label htmlFor="email" className="text-[12.5px] font-medium text-muted">
+                  <label htmlFor="email" className="overline">
                     البريد الإلكتروني
                   </label>
                   <input
@@ -260,12 +314,12 @@ export default function OnboardingPage() {
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
                     placeholder="you@example.com"
-                    className="mt-2 h-12 w-full rounded-xl bg-raised px-4 text-start text-[15px] text-fg outline-none hairline transition-colors placeholder:text-subtle focus:ring-2 focus:ring-brand-500/40"
+                    className="mt-2 h-12 w-full rounded-xl bg-raised px-4 text-start text-[15px] text-fg outline-none hairline transition-colors placeholder:text-subtle focus:ring-2 focus:ring-accent/40"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="password" className="text-[12.5px] font-medium text-muted">
+                  <label htmlFor="password" className="overline">
                     كلمة المرور
                   </label>
                   <input
@@ -276,7 +330,7 @@ export default function OnboardingPage() {
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
                     placeholder="٨ أحرف على الأقل"
-                    className="mt-2 h-12 w-full rounded-xl bg-raised px-4 text-start text-[15px] text-fg outline-none hairline transition-colors placeholder:text-subtle focus:ring-2 focus:ring-brand-500/40"
+                    className="mt-2 h-12 w-full rounded-xl bg-raised px-4 text-start text-[15px] text-fg outline-none hairline transition-colors placeholder:text-subtle focus:ring-2 focus:ring-accent/40"
                   />
                 </div>
 
@@ -294,7 +348,7 @@ export default function OnboardingPage() {
 
                 <button
                   type="button"
-                  onClick={() => setStep('identity')}
+                  onClick={() => setStep('track')}
                   className="w-full text-center text-[12.5px] text-subtle transition-colors hover:text-fg"
                 >
                   رجوع
@@ -311,17 +365,12 @@ export default function OnboardingPage() {
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
             >
-              {payload ? (
-                <DayOneShock
-                  taskId={DAY_ONE_TASK_ID}
-                  payload={payload}
-                  onDone={() => router.push('/dashboard')}
-                />
-              ) : (
-                <div className="grid place-items-center py-24">
-                  <div className="size-8 animate-spin rounded-full border-2 border-brand-400 border-t-transparent" />
-                </div>
-              )}
+              <DayOneShock
+                taskId={shock.id}
+                payload={shock.payload}
+                trackTitle={shock.trackTitle}
+                onDone={() => router.push('/dashboard')}
+              />
             </motion.div>
           ) : null}
         </AnimatePresence>

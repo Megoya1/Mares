@@ -4,18 +4,24 @@ import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'credit' | 'outline';
+type Variant = 'primary' | 'accent' | 'secondary' | 'ghost' | 'danger' | 'credit' | 'outline';
 type Size = 'sm' | 'md' | 'lg';
 
 const VARIANTS: Record<Variant, string> = {
-  primary:
-    'bg-brand-500 text-white shadow-[0_1px_0_oklch(100%_0_0/0.18)_inset,0_8px_24px_-12px_oklch(62%_0.215_285/0.75)] hover:bg-brand-400 active:bg-brand-600',
+  /*
+   * The primary action is an ink inversion, not a coloured gradient: near-white
+   * on near-black in dark mode and the reverse in light. It is the single
+   * highest-contrast thing on any screen, which is exactly what a primary
+   * action should be — and it never competes with the learner's own work.
+   */
+  primary: 'bg-action text-action-fg hover:bg-action-hover',
+  /* The accent fill carries dark ink. White on lime would be unreadable. */
+  accent: 'bg-accent text-accent-on hover:brightness-105 glow-accent',
   secondary: 'bg-raised text-fg hairline hover:bg-sunken',
   outline: 'bg-transparent text-fg border border-line-strong hover:bg-raised',
   ghost: 'bg-transparent text-muted hover:bg-raised hover:text-fg',
   danger: 'bg-danger-500/12 text-danger-400 hairline hover:bg-danger-500/20',
-  credit:
-    'bg-credit-500 text-[oklch(22%_0.05_70)] shadow-[0_1px_0_oklch(100%_0_0/0.28)_inset,0_8px_22px_-12px_oklch(76%_0.16_78/0.8)] hover:bg-credit-400',
+  credit: 'bg-credit-500 text-[oklch(22%_0.05_70)] hover:bg-credit-400 glow-credit',
 };
 
 const SIZES: Record<Size, string> = {

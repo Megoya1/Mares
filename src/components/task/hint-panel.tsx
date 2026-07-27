@@ -3,29 +3,36 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
-import { Badge, CreditChip } from '@/components/ui/badge';
+import { Badge } from '@/components/ui/badge';
 import { Modal } from '@/components/ui/modal';
-import { Clock, Lock, Play, Sparkle, Unlock, Video } from '@/components/ui/icons';
+import { Alert, Check, Clock, Lock, Play, Unlock, Video } from '@/components/ui/icons';
 import { useToast } from '@/components/ui/toast';
 import { useRepo } from '@/hooks/use-repo';
-import { getCredits, getHintState, unlockHint } from '@/lib/data/repo';
-import { HINT_CHAPTERS, TOOL_LABELS } from '@/lib/data/content';
+import { getHintState, revealHint } from '@/lib/data/repo';
+import { HINT_CHAPTERS, TOOL_LABELS } from '@/lib/data/hints';
 import { formatClock } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 /**
- * The Hint.
+ * The tutorial.
  *
- * A three-minute tool tutorial, priced in credits and locked until the learner
- * asks for it. That ordering is the pedagogy: struggle first, then the shortcut,
- * and the small cost makes reaching for it a deliberate choice rather than the
- * default. Once paid, it stays available offline — a hint you cannot open on the
- * bus is not a hint.
+ * It used to cost credits of its own. It doesn't any more — it ships with the
+ * challenge, because charging twice for one day's material is the kind of thing
+ * a learner notices and resents, and it made the pricing impossible to explain
+ * in one sentence.
+ *
+ * What is left is a lock with a different purpose. It opens once the learner has
+ * actually tried: a file, or a real note. Watching the answer before reading the
+ * brief is the fastest way to finish fourteen days having learned nothing, and
+ * the order — attempt, then explanation — is most of what makes the sprint work.
+ *
+ * The gate can still be forced, because refusing outright would just send them
+ * to YouTube for a worse version. Forcing it is recorded instead, so the art
+ * director's critique can be about the right thing.
  */
 export function HintPanel({ taskId, toolSlug }: { taskId: string; toolSlug: string | null }) {
   const { toast } = useToast();
   const { data: hint, reload } = useRepo(() => getHintState(taskId), [taskId]);
-  const { data: credits } = useRepo(() => getCredits(), []);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -34,52 +41,62 @@ export function HintPanel({ taskId, toolSlug }: { taskId: string; toolSlug: stri
   const toolLabel = toolSlug ? (TOOL_LABELS[toolSlug] ?? 'الأداة') : 'الأداة';
   const duration = hint?.media?.duration_seconds ?? 180;
 
-  const confirm = async () => {
+  const doReveal = async () => {
     setBusy(true);
-    const result = await unlockHint(taskId);
+    const result = await revealHint(taskId);
     setBusy(false);
     setConfirming(false);
 
     if (!result.ok) {
-      toast({
-        tone: 'error',
-        title: 'تعذّر فتح الشرح',
-        body: result.reason ?? 'حاول مرة أخرى.',
-      });
+      toast({ tone: 'error', title: 'تعذّر فتح الشرح', body: result.reason ?? 'حاول مرة أخرى.' });
       return;
     }
 
     reload();
-    toast({
-      tone: 'credit',
-      title: 'فُتح الشرح',
-      body: `خُصم ${hint?.cost ?? 0} كريدت. الشرح متاح الآن حتى بدون إنترنت.`,
-    });
   };
 
   if (!hint) {
     return <div className="h-40 shimmer rounded-2xl bg-sunken" />;
   }
 
-  /* ------------------------------------------------------------- locked --- */
-  if (!hint.unlocked) {
+  /* --------------------------------------------------- challenge not bought */
+  if (!hint.purchased) {
+    return (
+      <div className="rounded-2xl bg-sunken p-5 hairline">
+        <div className="flex items-start gap-3">
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-raised text-subtle">
+            <Lock className="size-[17px]" />
+          </span>
+          <div>
+            <p className="text-[13.5px] font-semibold">الشرح يأتي مع التحدي</p>
+            <p className="measure mt-1 text-[12px] leading-[1.7] text-subtle">
+              افتح التحدي ويصبح الشرح متاحًا معه — لا رسوم إضافية على الشرح.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  /* ------------------------------------------------------- not revealed yet */
+  if (!hint.revealed) {
     return (
       <>
         <div className="relative overflow-hidden rounded-2xl bg-sunken hairline">
           {/* Blurred stand-in for the tutorial frame. */}
           <div aria-hidden className="locked-blur dot-bg h-40 bg-raised">
             <div className="flex h-full flex-col justify-center gap-2.5 px-6">
-              <div className="h-3 w-1/3 rounded-full bg-brand-500/40" />
+              <div className="h-3 w-1/3 rounded-full bg-accent/40" />
               <div className="h-6 w-3/4 rounded-md bg-fg/15" />
               <div className="h-3 w-2/3 rounded-full bg-fg/10" />
-              <div className="mt-2 h-9 w-40 rounded-lg bg-brand-500/50" />
+              <div className="mt-2 h-9 w-40 rounded-lg bg-accent-wash" />
             </div>
           </div>
 
           <div className="absolute inset-0 grid place-items-center bg-canvas/45 backdrop-blur-[2px]">
             <div className="px-6 text-center">
               <span className="mx-auto grid size-11 place-items-center rounded-2xl bg-canvas/80 text-fg ring-1 ring-inset ring-[var(--hairline)]">
-                <Lock className="size-[19px]" />
+                {hint.attempted ? <Play className="size-[19px] ps-0.5" /> : <Lock className="size-[19px]" />}
               </span>
               <p className="mt-3 text-[13.5px] font-semibold text-fg">{hint.title}</p>
               <p className="mt-1 text-[11.5px] text-subtle">
@@ -91,50 +108,50 @@ export function HintPanel({ taskId, toolSlug }: { taskId: string; toolSlug: stri
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
           <p className="text-[12px] leading-5 text-subtle">
-            جرّب بنفسك أولًا. الشرح موجود عند الحاجة، لا قبلها.
+            {hint.attempted
+              ? 'جاهز. الشرح مدفوع مع التحدي — شاهده متى شئت.'
+              : 'جرّب أولًا: ارفع ملفًا أو اكتب سطرين، ثم يُفتح الشرح.'}
           </p>
           <Button
             size="sm"
-            variant={hint.affordable ? 'credit' : 'secondary'}
+            variant={hint.attempted ? 'primary' : 'secondary'}
             icon={<Unlock className="size-4" />}
-            disabled={!hint.affordable}
-            onClick={() => setConfirming(true)}
+            onClick={() => (hint.attempted ? void doReveal() : setConfirming(true))}
+            loading={busy && hint.attempted}
           >
-            {hint.cost > 0 ? `افتح الشرح · ${hint.cost} كريدت` : 'افتح الشرح'}
+            {hint.attempted ? 'شاهد الشرح' : 'أرني الشرح الآن'}
           </Button>
         </div>
-
-        {!hint.affordable ? (
-          <p className="mt-2 text-[11.5px] text-warn-400">
-            {`رصيدك ${credits?.balance ?? 0} كريدت — تحتاج ${hint.cost}. سلّم مهمة لتكسب المزيد.`}
-          </p>
-        ) : null}
 
         <Modal
           open={confirming}
           onClose={() => setConfirming(false)}
-          title="فتح شرح الأداة"
-          description={hint.title}
+          title="قبل أن تشاهد"
+          description="الشرح مجاني — لكن ترتيبه يهم."
           size="sm"
           footer={
             <>
               <Button variant="ghost" onClick={() => setConfirming(false)}>
-                لاحقًا
+                سأحاول أولًا
               </Button>
-              <Button variant="credit" loading={busy} onClick={() => void confirm()} data-autofocus>
-                {`اخصم ${hint.cost} كريدت`}
+              <Button variant="secondary" loading={busy} onClick={() => void doReveal()} data-autofocus>
+                افتح الشرح
               </Button>
             </>
           }
         >
           <div className="space-y-3.5">
-            <div className="flex items-center justify-between rounded-xl bg-sunken px-4 py-3">
-              <span className="text-[12.5px] text-muted">رصيدك الحالي</span>
-              <CreditChip amount={credits?.balance ?? 0} />
-            </div>
-            <div className="flex items-center justify-between rounded-xl bg-sunken px-4 py-3">
-              <span className="text-[12.5px] text-muted">بعد الخصم</span>
-              <CreditChip amount={(credits?.balance ?? 0) - hint.cost} />
+            <p className="text-[13px] leading-[1.85] text-muted">
+              أنت تدفع مقابل التحدي لا مقابل الشرح، فلن يُخصم منك شيء. لكن من يشاهد الحل قبل أن
+              يحاول يخرج من الأربعة عشر يومًا بمهارة أقل — ومحاولتك الأولى، حتى الفاشلة، هي ما
+              يجعل الشرح مفهومًا.
+            </p>
+
+            <div className="flex items-start gap-2.5 rounded-xl bg-warn-500/8 px-3.5 py-3 ring-1 ring-inset ring-warn-500/20">
+              <Alert className="mt-0.5 size-4 shrink-0 text-warn-400" />
+              <p className="text-[12px] leading-[1.7] text-warn-400">
+                سيظهر لماجد أنك فتحت الشرح قبل المحاولة. ليس عقابًا — نقده سيتغيّر بناءً عليه.
+              </p>
             </div>
 
             {chapters.length > 0 ? (
@@ -155,17 +172,13 @@ export function HintPanel({ taskId, toolSlug }: { taskId: string; toolSlug: stri
                 </ul>
               </div>
             ) : null}
-
-            <p className="text-[11.5px] leading-5 text-subtle">
-              الخصم لمرة واحدة. بعد الفتح يبقى الشرح متاحًا لك دائمًا، وبدون إنترنت.
-            </p>
           </div>
         </Modal>
       </>
     );
   }
 
-  /* ----------------------------------------------------------- unlocked --- */
+  /* ---------------------------------------------------------------- opened */
   const hasMedia = Boolean(hint.media?.url);
 
   return (
@@ -203,7 +216,7 @@ export function HintPanel({ taskId, toolSlug }: { taskId: string; toolSlug: stri
                   className={cn(
                     'mx-auto grid size-14 place-items-center rounded-full transition-transform',
                     hasMedia
-                      ? 'bg-brand-500 text-white glow-brand hover:scale-105'
+                      ? 'bg-accent text-accent-on glow-accent hover:scale-105'
                       : 'bg-raised text-subtle ring-1 ring-inset ring-[var(--hairline)]',
                   )}
                   aria-label="تشغيل الشرح"
@@ -249,9 +262,23 @@ export function HintPanel({ taskId, toolSlug }: { taskId: string; toolSlug: stri
         </ol>
       ) : null}
 
-      <p className="mt-3 flex items-center gap-1.5 text-[11.5px] text-subtle">
-        <Sparkle className="size-3.5 text-success-400" />
-        محفوظ على جهازك — يعمل بدون إنترنت.
+      <p
+        className={cn(
+          'mt-3 flex items-center gap-1.5 text-[11.5px]',
+          hint.revealedBeforeAttempt ? 'text-warn-400' : 'text-subtle',
+        )}
+      >
+        {hint.revealedBeforeAttempt ? (
+          <>
+            <Alert className="size-3.5" />
+            فُتح قبل المحاولة — سيراه ماجد مع تسليمك.
+          </>
+        ) : (
+          <>
+            <Check className="size-3.5 text-success-400" />
+            مشمول في سعر التحدي. راجعه كما تشاء.
+          </>
+        )}
       </p>
     </div>
   );

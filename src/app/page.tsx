@@ -129,7 +129,7 @@ export default function LandingPage() {
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
-              <ButtonLink href="/onboarding" size="lg" className="glow-brand">
+              <ButtonLink href="/onboarding" size="lg" className="glow-accent">
                 جرّب مهمة الـ ٦٠ ثانية
               </ButtonLink>
               <ButtonLink href="/login" size="lg" variant="outline">
@@ -169,7 +169,7 @@ export default function LandingPage() {
               {/* Miniature of the real micro-task canvas. */}
               <div className="dot-bg mt-4 rounded-xl bg-sunken p-4">
                 <div className="space-y-2.5">
-                  <div className="h-3 w-24 rounded-full bg-brand-500/35" />
+                  <div className="h-3 w-24 rounded-full bg-accent/35" />
                   <div className="h-5 w-11/12 rounded-md bg-fg/12" />
                   <div className="h-3 w-4/5 rounded-full bg-fg/8" />
                   <div className="flex gap-2 pt-1">
@@ -190,7 +190,7 @@ export default function LandingPage() {
                     key={label}
                     className={
                       i === 3
-                        ? 'rounded-lg bg-brand-500/12 px-3 py-2 text-[12.5px] font-medium text-brand-400 ring-1 ring-inset ring-brand-500/30'
+                        ? 'rounded-lg bg-accent-wash px-3 py-2 text-[12.5px] font-medium text-accent-ink ring-1 ring-inset ring-accent/32'
                         : 'rounded-lg bg-raised px-3 py-2 text-[12.5px] text-muted'
                     }
                   >
@@ -220,7 +220,7 @@ export default function LandingPage() {
           <div className="mt-8 grid gap-4 md:grid-cols-3">
             {PILLARS.map((pillar) => (
               <div key={pillar.title} className="panel p-5">
-                <span className="grid size-10 place-items-center rounded-xl bg-brand-500/12 text-brand-400">
+                <span className="grid size-10 place-items-center rounded-xl bg-accent-wash text-accent-ink">
                   {pillar.icon}
                 </span>
                 <h3 className="mt-4 text-[15px] font-semibold text-fg">{pillar.title}</h3>
@@ -284,7 +284,7 @@ export default function LandingPage() {
             {FEATURES.map((feature) => (
               <div key={feature.title} className="panel p-5">
                 <div className="flex items-center gap-3">
-                  <span className="grid size-9 place-items-center rounded-xl bg-raised text-brand-400">
+                  <span className="grid size-9 place-items-center rounded-xl bg-raised text-accent-ink">
                     {feature.icon}
                   </span>
                   <h3 className="text-[14px] font-semibold text-fg">{feature.title}</h3>
@@ -311,7 +311,7 @@ export default function LandingPage() {
               ثانية بدل ٦ أسابيع.
             </p>
             <div className="relative mt-8 flex justify-center">
-              <ButtonLink href="/onboarding" size="lg" className="glow-brand">
+              <ButtonLink href="/onboarding" size="lg" className="glow-accent">
                 ابدأ مهمة اليوم الأول
               </ButtonLink>
             </div>

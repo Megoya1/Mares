@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { Badge, CreditChip, SubmissionBadge, TaskKindBadge } from '@/components/ui/badge';
-import { ChevronNext, Clock, Lock, Play, Unlock, Upload } from '@/components/ui/icons';
+import { ChevronNext, Clock, Coin, Lock, Play, Unlock, Upload } from '@/components/ui/icons';
 import { formatMinutes } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { SprintBoardRow } from '@/types/database';
@@ -18,18 +18,28 @@ export function TaskRow({ row }: { row: SprintBoardRow }) {
 
   const body = (
     <>
+      {/*
+        Three states, not two. "Not reached yet" and "not paid for yet" look
+        different because they are fixed differently — one by waiting, one by
+        opening it — and a single padlock for both would send the learner to the
+        wrong place.
+      */}
       <span
         className={cn(
           'grid size-10 shrink-0 place-items-center rounded-xl',
-          row.unlocked
-            ? done
+          !row.unlocked
+            ? 'bg-sunken text-subtle'
+            : done
               ? 'bg-success-500/14 text-success-400'
-              : 'bg-brand-500/12 text-brand-400'
-            : 'bg-sunken text-subtle',
+              : !row.purchased
+                ? 'bg-credit-500/12 text-credit-400'
+                : 'bg-accent-wash text-accent-ink',
         )}
       >
         {!row.unlocked ? (
           <Lock className="size-[17px]" />
+        ) : !row.purchased ? (
+          <Coin className="size-[17px]" />
         ) : row.is_day_one_shock ? (
           <Play className="size-[17px]" />
         ) : (
@@ -57,10 +67,10 @@ export function TaskRow({ row }: { row: SprintBoardRow }) {
             <Clock className="size-3.5" />
             {formatMinutes(row.estimated_minutes)}
           </span>
-          {row.hint_cost > 0 ? (
-            <span className="flex items-center gap-1">
-              {row.hint_unlocked ? <Unlock className="size-3.5" /> : <Lock className="size-3.5" />}
-              {row.hint_unlocked ? 'الشرح مفتوح' : `الشرح ${row.hint_cost} كريدت`}
+          {row.purchased ? (
+            <span className="flex items-center gap-1 text-success-400">
+              <Unlock className="size-3.5" />
+              مفتوح
             </span>
           ) : null}
         </span>
@@ -71,8 +81,9 @@ export function TaskRow({ row }: { row: SprintBoardRow }) {
           <Badge tone="success">
             <span className="num">{row.score}</span>/100
           </Badge>
-        ) : row.credit_reward > 0 ? (
-          <CreditChip amount={row.credit_reward} signed className="hidden sm:inline-flex" />
+        ) : !row.purchased && row.credit_cost > 0 ? (
+          /* A price, not a prize: this is what opening the day costs. */
+          <CreditChip amount={row.credit_cost} className="hidden sm:inline-flex" />
         ) : null}
         {row.unlocked ? <ChevronNext className="size-[18px] text-subtle" /> : null}
       </span>
@@ -97,7 +108,7 @@ export function TaskRow({ row }: { row: SprintBoardRow }) {
   return (
     <Link
       href={row.is_day_one_shock ? '/onboarding' : `/task/${row.task_id}`}
-      className={cn(shell, 'bg-raised hover:bg-sunken hover:ring-1 hover:ring-inset hover:ring-brand-500/25')}
+      className={cn(shell, 'bg-raised hover:bg-sunken hover:ring-1 hover:ring-inset hover:ring-accent/28')}
     >
       {body}
     </Link>

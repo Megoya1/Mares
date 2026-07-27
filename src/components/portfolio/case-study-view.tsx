@@ -40,7 +40,7 @@ export interface CaseStudyData {
   items: CaseStudyItem[];
 }
 
-const ACCENTS = ['from-brand-500/25', 'from-info-500/25', 'from-credit-500/25', 'from-success-500/25'];
+const ACCENTS = ['from-accent/22', 'from-info-500/25', 'from-credit-500/25', 'from-success-500/25'];
 
 /** Deterministic generated cover, so an item without imagery is never blank. */
 function GeneratedCover({ index, day }: { index: number; day: number }) {
@@ -64,7 +64,7 @@ export function CaseStudyView({ data, className }: { data: CaseStudyData; classN
     <article className={cn('mx-auto max-w-3xl', className)} lang="ar" dir="rtl">
       {/* -------------------------------------------------------------- cover */}
       <header data-print="avoid-break" className="hairline-b pb-8">
-        <p className="text-[11.5px] font-semibold tracking-wide text-brand-400">
+        <p className="text-[11.5px] font-semibold tracking-wide text-accent-ink">
           {data.sprintTitle}
         </p>
 
@@ -80,7 +80,7 @@ export function CaseStudyView({ data, className }: { data: CaseStudyData; classN
 
         <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3">
           <div className="flex items-center gap-3">
-            <span className="grid size-11 place-items-center rounded-full bg-brand-500/15 text-[15px] font-bold text-brand-400">
+            <span className="grid size-11 place-items-center rounded-full bg-accent-wash text-[15px] font-bold text-accent-ink">
               {data.authorName.charAt(0)}
             </span>
             <div>
@@ -133,7 +133,7 @@ export function CaseStudyView({ data, className }: { data: CaseStudyData; classN
               >
                 <div className="flex flex-wrap items-baseline justify-between gap-3">
                   <p className="flex items-center gap-2.5 text-[11.5px] text-subtle">
-                    <span className="num rounded bg-sunken px-1.5 py-0.5 font-semibold text-brand-400">
+                    <span className="num rounded bg-sunken px-1.5 py-0.5 font-semibold text-accent-ink">
                       {String(item.day_number).padStart(2, '0')}
                     </span>
                     {item.client_name ? <span>{item.client_name}</span> : null}
@@ -172,7 +172,7 @@ export function CaseStudyView({ data, className }: { data: CaseStudyData; classN
                     .filter(([, value]) => Boolean(value))
                     .map(([label, value]) => (
                       <div key={label as string}>
-                        <dt className="text-[11px] font-semibold tracking-wide text-brand-400">
+                        <dt className="text-[11px] font-semibold tracking-wide text-accent-ink">
                           {label}
                         </dt>
                         <dd className="mt-1.5 text-[13.5px] leading-[1.9] whitespace-pre-line text-muted">
@@ -183,8 +183,8 @@ export function CaseStudyView({ data, className }: { data: CaseStudyData; classN
                 </dl>
 
                 {item.reviewer_notes ? (
-                  <blockquote className="mt-6 rounded-e-xl border-s-2 border-brand-500/60 bg-brand-500/5 py-3.5 ps-4 pe-3">
-                    <p className="text-[10.5px] font-semibold text-brand-400">
+                  <blockquote className="mt-6 rounded-e-xl border-s-2 border-accent/60 bg-accent-wash py-3.5 ps-4 pe-3">
+                    <p className="text-[10.5px] font-semibold text-accent-ink">
                       ملاحظة المديرة الفنية
                     </p>
                     <p className="mt-1.5 text-[13px] leading-[1.85] text-fg/90">

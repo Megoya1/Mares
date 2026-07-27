@@ -57,7 +57,7 @@ export function SprintTimeline({
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-subtle">
           {[
             ['bg-success-500', 'مكتمل'],
-            ['bg-brand-500', 'متاح'],
+            ['bg-accent', 'متاح'],
             ['bg-line-strong', 'مقفل'],
           ].map(([dot, label]) => (
             <span key={label} className="flex items-center gap-1.5">
@@ -104,8 +104,8 @@ export function SprintTimeline({
                     'relative z-10 grid size-10 place-items-center text-[13px] font-semibold transition-all duration-200',
                     day.day.is_milestone ? 'rounded-[10px] rotate-45' : 'rounded-full',
                     state === 'complete' && 'bg-success-500 text-white',
-                    state === 'active' && 'bg-brand-500 text-white glow-brand',
-                    state === 'available' && 'bg-raised text-fg ring-1 ring-inset ring-brand-500/40',
+                    state === 'active' && 'bg-accent text-accent-on glow-accent',
+                    state === 'available' && 'bg-raised text-fg ring-1 ring-inset ring-accent/42',
                     state === 'locked' && 'bg-sunken text-subtle ring-1 ring-inset ring-[var(--hairline)]',
                     isSelected && 'scale-110',
                   )}
@@ -150,7 +150,7 @@ export function SprintTimeline({
                 {isSelected ? (
                   <motion.span
                     layoutId="timeline-selected"
-                    className="absolute -bottom-1 h-0.5 w-8 rounded-full bg-brand-500"
+                    className="absolute -bottom-1 h-0.5 w-8 rounded-full bg-accent"
                     transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
                   />
                 ) : null}

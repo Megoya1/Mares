@@ -15,14 +15,24 @@ export type SessionState = 'scheduled' | 'live' | 'ended' | 'canceled';
 export type StreamProvider = 'zoom' | 'meet' | 'custom';
 export type RsvpState = 'going' | 'maybe' | 'declined';
 export type EnrollmentState = 'active' | 'paused' | 'completed' | 'dropped';
+/**
+ * Every way the balance can move.
+ *
+ * Credits are a *spending* currency: they enter the account only by being
+ * granted or bought, and they leave it only by unlocking a challenge. Finishing
+ * a challenge pays nothing — what it pays is the pass itself. Anything that
+ * credited work back into the balance would make the sprint self-funding, which
+ * is precisely what a paid platform cannot afford.
+ */
 export type CreditReason =
-  | 'signup_grant'
-  | 'day_one_shock'
-  | 'task_completed'
-  | 'streak_bonus'
-  | 'review_attendance'
-  | 'hint_unlock'
-  | 'portfolio_export'
+  | 'welcome_grant'
+  | 'demo_grant'
+  | 'subscription_grant'
+  | 'annual_bonus'
+  | 'pack_purchase'
+  | 'challenge_unlock'
+  | 'refund'
+  | 'promo'
   | 'manual_adjust';
 
 export type Json = {
@@ -67,17 +77,48 @@ export type MockLayer = {
   offset?: boolean;
 }
 
-export type MicroTaskPayload = {
-  variant: 'spot_the_error';
-  time_limit_seconds: number;
-  prompt: string;
-  mock: {
-    device: 'mobile' | 'desktop';
-    title: string;
-    layers: MockLayer[];
-  };
-  options: { id: string; label: string }[];
-}
+export type MicroOption = { id: string; label: string };
+
+/** Photoshop shock: a layer stack where one step is destructive. */
+export type StackLayer = {
+  id: string;
+  name: string;
+  kind: 'text' | 'adjustment' | 'raster' | 'smart' | 'group';
+  note: string;
+  /** Marks the offending layer. Presentation-neutral — never styled from this. */
+  flagged?: boolean;
+};
+
+/** UX shock: statements where exactly one is a problem rather than a solution. */
+export type MicroStatement = { id: string; text: string };
+
+/**
+ * Day 1 Shock configuration. One variant per track, all graded identically:
+ * a single choice inside a time limit, checked server-side.
+ */
+export type MicroTaskPayload =
+  | {
+      variant: 'spot_the_error';
+      time_limit_seconds: number;
+      prompt: string;
+      mock: { device: 'mobile' | 'desktop'; title: string; layers: MockLayer[] };
+      options: MicroOption[];
+    }
+  | {
+      variant: 'layer_stack';
+      time_limit_seconds: number;
+      prompt: string;
+      stack: { title: string; layers: StackLayer[] };
+      options: MicroOption[];
+    }
+  | {
+      variant: 'pick_statement';
+      time_limit_seconds: number;
+      prompt: string;
+      context: string;
+      statements: MicroStatement[];
+      options: MicroOption[];
+    }
 
 export type SubmissionFile = {
   storage_path: string;
@@ -131,12 +172,24 @@ export type Cohort = {
   created_at: string;
 }
 
+export type ProfileLinks = {
+  behance?: string;
+  dribbble?: string;
+  instagram?: string;
+  linkedin?: string;
+  x?: string;
+  website?: string;
+}
+
 export type Profile = {
   id: string;
   handle: string | null;
   full_name: string | null;
   avatar_url: string | null;
   headline: string | null;
+  bio: string | null;
+  city: string | null;
+  links: ProfileLinks;
   role: AppRole;
   cohort_id: string | null;
   locale: string;
@@ -174,6 +227,17 @@ export type SprintDay = {
   is_milestone: boolean;
 }
 
+/**
+ * One client scenario. Each day offers three; the learner picks one, and the
+ * choice is recorded on the submission so review and portfolio show which brief
+ * was actually answered.
+ */
+export type TaskVariant = {
+  id: string;
+  label: string;
+  client: string;
+};
+
 /** Client-visible task columns. `solution` and `hint_media` are revoked. */
 export type Task = {
   id: string;
@@ -181,15 +245,23 @@ export type Task = {
   order_index: number;
   kind: TaskKind;
   title: string;
+  /** الهدف المهاري — what this day trains. */
+  skill_objective: string;
+  /** مهمة الوكالة — the assignment, in one imperative sentence. */
+  assignment: string;
+  /** النماذج الثلاثة — pick one. */
+  variants: TaskVariant[];
+  /** مخرج التسليم — what must be handed in. */
+  deliverable: string;
   client_name: string | null;
   client_logo_hint: string | null;
   client_brief: string;
   deliverable_spec: DeliverableSpec;
   acceptance_criteria: string[];
   estimated_minutes: number;
-  credit_reward: number;
+  /** What it costs to open this challenge. Zero for the free taster. */
+  credit_cost: number;
   tool_slug: string | null;
-  hint_cost: number;
   is_day_one_shock: boolean;
   payload: MicroTaskPayload | Record<string, never>;
   requires_upload: boolean;
@@ -218,6 +290,8 @@ export type Submission = {
   task_id: string;
   enrollment_id: string | null;
   client_uuid: string;
+  /** Which of the three client scenarios the learner chose. */
+  variant_choice: string | null;
   status: SubmissionState;
   sync_status: SyncState;
   sync_attempts: number;
@@ -262,10 +336,96 @@ export type CreditLedgerEntry = {
   created_at: string;
 }
 
-export type HintUnlock = {
+/**
+ * A revealed tutorial.
+ *
+ * The tutorial ships with the challenge — charging for it again would be
+ * charging twice for one thing. The lock that remains is pedagogical: it opens
+ * after a first attempt, and `before_attempt` records the learner who forced it
+ * early so the art director can see it in the review.
+ */
+export type HintReveal = {
+  user_id: string;
+  task_id: string;
+  before_attempt: boolean;
+  revealed_at: string;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Billing                                                                    */
+/* -------------------------------------------------------------------------- */
+
+export type BillingInterval = 'month' | 'year';
+export type PlanSlug = 'free' | 'monthly' | 'annual';
+export type SubscriptionStatus = 'trialing' | 'active' | 'past_due' | 'canceled' | 'expired';
+export type PurchaseStatus = 'pending' | 'paid' | 'failed' | 'refunded';
+
+export type Plan = {
+  slug: PlanSlug;
+  title: string;
+  tagline: string;
+  /** Halalas — integer minor units, so no float ever touches a price. */
+  price_minor: number;
+  currency: 'SAR';
+  interval: BillingInterval | null;
+  /** Credits granted at the start of every billing month. */
+  monthly_credits: number;
+  /** One-off credits granted when an annual term is activated. */
+  activation_bonus: number;
+  features: string[];
+  is_default: boolean;
+}
+
+export type CreditPack = {
+  slug: string;
+  title: string;
+  credits: number;
+  price_minor: number;
+  currency: 'SAR';
+  /** Marketing flag only — never affects what is charged. */
+  best_value: boolean;
+}
+
+export type Subscription = {
+  id: string;
+  user_id: string;
+  plan: PlanSlug;
+  status: SubscriptionStatus;
+  interval: BillingInterval | null;
+  current_period_start: string;
+  current_period_end: string;
+  cancel_at_period_end: boolean;
+  /** Set once the last monthly grant landed, so it can never double-pay. */
+  last_grant_on: string | null;
+  provider: string;
+  provider_ref: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type Purchase = {
+  id: string;
+  user_id: string;
+  kind: 'subscription' | 'pack';
+  /** Plan slug or pack slug. */
+  item: string;
+  credits: number;
+  amount_minor: number;
+  currency: 'SAR';
+  status: PurchaseStatus;
+  provider: string;
+  provider_ref: string | null;
+  idempotency_key: string;
+  created_at: string;
+}
+
+/** One paid-for challenge. Insert-only: an unlock is never revoked. */
+export type ChallengeUnlock = {
   user_id: string;
   task_id: string;
   credits_paid: number;
+  /** True for the one free challenge every account gets. */
+  was_free: boolean;
   unlocked_at: string;
 }
 
@@ -345,8 +505,7 @@ export type SprintBoardRow = {
   task_kind: TaskKind;
   client_name: string | null;
   estimated_minutes: number;
-  credit_reward: number;
-  hint_cost: number;
+  credit_cost: number;
   tool_slug: string | null;
   requires_upload: boolean;
   is_day_one_shock: boolean;
@@ -355,8 +514,13 @@ export type SprintBoardRow = {
   sync_status: SyncState | null;
   score: number | null;
   submitted_at: string | null;
-  hint_unlocked: boolean;
+  hint_revealed: boolean;
+  /** Paid for (or free), so the brief is readable. */
+  purchased: boolean;
+  /** Reached by the calendar and by the milestone gate. */
   unlocked: boolean;
+  skill_objective: string;
+  variant_choice: string | null;
 }
 
 /** Payload of `public.get_public_case_study`. */
@@ -397,12 +561,20 @@ export type PublicCaseStudy = {
   }[];
 }
 
+/**
+ * Outcome of the 60-second taster.
+ *
+ * No credits: this is the free sample, and what it hands back is a verdict and
+ * the reasoning behind it. The percentile is what makes it land — being told
+ * where you sit against everyone else who tried is the hook that a credit
+ * payout never was.
+ */
 export type DayOneResult = {
   submission_id: string;
-  credits_awarded: number;
-  balance: number;
   correct: boolean;
   elapsed_ms: number;
+  /** Share of learners who were slower or wrong, 0–100. */
+  percentile: number;
   explanation: string | null;
 }
 
@@ -431,7 +603,10 @@ export type Database = {
       submissions: Table<Submission>;
       user_credits: Table<UserCredits>;
       credit_ledger: Table<CreditLedgerEntry>;
-      hint_unlocks: Table<HintUnlock>;
+      hint_reveals: Table<HintReveal>;
+      challenge_unlocks: Table<ChallengeUnlock>;
+      subscriptions: Table<Subscription>;
+      purchases: Table<Purchase>;
       review_sessions: Table<ReviewSession>;
       review_rsvps: Table<ReviewRsvp>;
       portfolios: Table<Portfolio>;
@@ -464,10 +639,19 @@ export type Database = {
         };
         Returns: DayOneResult;
       };
-      unlock_hint: { Args: { p_task_id: string }; Returns: HintUnlock };
+      reveal_hint: {
+        Args: { p_task_id: string; p_before_attempt: boolean };
+        Returns: HintReveal;
+      };
+      unlock_challenge: { Args: { p_task_id: string }; Returns: ChallengeUnlock };
       get_task_hint: {
         Args: { p_task_id: string };
         Returns: { unlocked: boolean; media: HintMedia | null };
+      };
+      /** Grants a purchase's credits. Callable only by the service role. */
+      settle_purchase: {
+        Args: { p_idempotency_key: string; p_provider_ref: string | null };
+        Returns: { credits: number; balance: number };
       };
       is_day_unlocked: { Args: { p_user_id: string; p_day_id: string }; Returns: boolean };
       get_public_case_study: { Args: { p_slug: string }; Returns: PublicCaseStudy | null };

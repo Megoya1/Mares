@@ -1,12 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { FileText, ImageIcon, Trash, Upload } from '@/components/ui/icons';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/components/ui/toast';
-import { useOffline } from '@/components/offline-provider';
-import { getQueuedBlobUrl, queueFiles, removeQueuedFile } from '@/lib/data/repo';
+import { removeFile, uploadFiles } from '@/lib/data/repo';
 import { bytesToSize, cn } from '@/lib/utils';
 import type { DeliverableSpec, SubmissionFile } from '@/types/database';
 
@@ -43,30 +42,19 @@ function isAllowed(file: File, spec: DeliverableSpec): boolean {
 /* Thumbnail                                                                  */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * Previews for files picked in this session.
+ *
+ * Deliberately memory-only. The file is already in storage the moment it lands
+ * here, so persisting a second copy on the device to draw a 44-pixel thumbnail
+ * would be paying for the same bytes twice. Reload the page and the thumbnail
+ * becomes an icon — which is the correct trade for a file that is safely
+ * uploaded.
+ */
+const sessionPreviews = new Map<string, string>();
+
 function Thumb({ file }: { file: SubmissionFile }) {
-  const [url, setUrl] = useState<string | null>(null);
-  const created = useRef<string | null>(null);
-
-  // Preview straight from the queued blob, so it works with no network at all.
-  useEffect(() => {
-    let cancelled = false;
-
-    void (async () => {
-      if (!file.mime.startsWith('image/')) return;
-      const objectUrl = await getQueuedBlobUrl(file.storage_path);
-      if (cancelled) {
-        if (objectUrl) URL.revokeObjectURL(objectUrl);
-        return;
-      }
-      created.current = objectUrl;
-      setUrl(objectUrl);
-    })();
-
-    return () => {
-      cancelled = true;
-      if (created.current) URL.revokeObjectURL(created.current);
-    };
-  }, [file.storage_path, file.mime]);
+  const url = sessionPreviews.get(file.storage_path);
 
   if (url) {
     return (
@@ -106,10 +94,11 @@ export function Dropzone({
   disabled?: boolean;
 }) {
   const { toast } = useToast();
-  const { online } = useOffline();
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number; name: string } | null>(
+    null,
+  );
 
   const accept = acceptAttribute(spec);
   const expected = spec.count ?? 1;
@@ -143,19 +132,40 @@ export function Dropzone({
 
       if (accepted.length === 0) return;
 
-      setBusy(true);
-      await queueFiles(taskId, accepted);
-      setBusy(false);
+      setProgress({ done: 0, total: accepted.length, name: accepted[0]?.name ?? '' });
 
-      toast({
-        tone: online ? 'success' : 'offline',
-        title: online ? 'تم إرفاق الملفات' : 'الملفات في قائمة الإرسال',
-        body: online
-          ? `${accepted.length} ملف جاهز للتسليم.`
-          : 'محفوظة على جهازك وتُرسل تلقائيًا عند عودة الاتصال.',
+      const result = await uploadFiles(taskId, accepted, (done, total, name) =>
+        setProgress({ done, total, name }),
+      );
+
+      // Match previews to the descriptors the upload actually produced, in order.
+      result.uploaded.forEach((descriptor, index) => {
+        const source = accepted[index];
+        if (source?.type.startsWith('image/')) {
+          sessionPreviews.set(descriptor.storage_path, URL.createObjectURL(source));
+        }
       });
+
+      setProgress(null);
+
+      if (result.failed.length > 0) {
+        toast({
+          tone: 'error',
+          title: `${result.failed.length} ملف لم يُرفع`,
+          body: `${result.failed[0]?.name ?? ''} — ${result.failed[0]?.error ?? ''}. أعد المحاولة.`,
+          duration: 8000,
+        });
+      }
+
+      if (result.uploaded.length > 0) {
+        toast({
+          tone: 'success',
+          title: 'تم الرفع',
+          body: `${result.uploaded.length} ملف محفوظ ومربوط بتسليمك.`,
+        });
+      }
     },
-    [taskId, spec, toast, online],
+    [taskId, spec, toast],
   );
 
   return (
@@ -199,7 +209,7 @@ export function Dropzone({
           animate={dragging ? { scale: 1.08 } : { scale: 1 }}
           className={cn(
             'mx-auto grid size-12 place-items-center rounded-2xl transition-colors',
-            dragging ? 'bg-brand-500/20 text-brand-400' : 'bg-raised text-subtle',
+            dragging ? 'bg-accent/20 text-accent-ink' : 'bg-raised text-subtle',
           )}
         >
           <Upload className="size-[22px]" />
@@ -211,7 +221,7 @@ export function Dropzone({
             <button
               type="button"
               onClick={() => inputRef.current?.click()}
-              className="font-semibold text-brand-400 underline decoration-brand-400/40 underline-offset-4 hover:decoration-brand-400"
+              className="font-semibold text-accent-ink underline decoration-accent/40 underline-offset-4 hover:decoration-accent"
             >
               اخترها من جهازك
             </button>
@@ -224,15 +234,24 @@ export function Dropzone({
           {spec.dimensions ? ` · المقاس المطلوب ${spec.dimensions}` : ''}
         </p>
 
-        {!online ? (
-          <p className="mt-3 inline-flex rounded-full bg-warn-500/12 px-3 py-1 text-[11px] text-warn-400">
-            بدون اتصال — سيُحفظ الملف على جهازك ويُرسل لاحقًا
-          </p>
-        ) : null}
-
-        {busy ? (
-          <div className="absolute inset-0 grid place-items-center rounded-2xl bg-canvas/60 backdrop-blur-sm">
-            <div className="size-6 animate-spin rounded-full border-2 border-brand-400 border-t-transparent" />
+        {progress ? (
+          <div className="absolute inset-0 grid place-items-center rounded-2xl bg-canvas/70 px-6 backdrop-blur-sm">
+            <div className="w-full max-w-[16rem] text-center">
+              <p className="truncate text-[12.5px] font-medium text-fg">
+                {progress.name || 'اكتمل الرفع'}
+              </p>
+              <div className="mt-2.5 h-1 overflow-hidden rounded-full bg-line-strong">
+                <motion.div
+                  className="h-full rounded-full bg-accent"
+                  animate={{ width: `${(progress.done / Math.max(progress.total, 1)) * 100}%` }}
+                  transition={{ ease: 'easeOut', duration: 0.25 }}
+                />
+              </div>
+              <p className="mt-2 text-[11px] text-subtle">
+                <span className="num">{progress.done}</span> من{' '}
+                <span className="num">{progress.total}</span>
+              </p>
+            </div>
           </div>
         ) : null}
       </div>
@@ -268,7 +287,7 @@ export function Dropzone({
                 {!disabled ? (
                   <button
                     type="button"
-                    onClick={() => void removeQueuedFile(taskId, file.storage_path)}
+                    onClick={() => void removeFile(taskId, file.storage_path)}
                     aria-label={`إزالة ${file.name}`}
                     className="grid size-8 shrink-0 place-items-center rounded-lg text-subtle transition-colors hover:bg-danger-500/12 hover:text-danger-400"
                   >

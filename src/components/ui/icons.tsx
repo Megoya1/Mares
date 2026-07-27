@@ -329,14 +329,14 @@ export const Logo = ({ className, ...rest }: IconProps) => (
   <svg viewBox="0 0 32 32" width={32} height={32} aria-hidden className={className} {...rest}>
     <defs>
       <linearGradient id="design-os-logo" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stopColor="oklch(66% 0.2 285)" />
-        <stop offset="1" stopColor="oklch(48% 0.21 285)" />
+        <stop offset="0" stopColor="oklch(21% 0.006 270)" />
+        <stop offset="1" stopColor="oklch(13% 0.006 270)" />
       </linearGradient>
     </defs>
     <rect width="32" height="32" rx="8.5" fill="url(#design-os-logo)" />
     <rect x="23.2" y="7" width="1.6" height="18" rx="0.8" fill="#fff" opacity="0.45" />
     <rect x="8.4" y="9" width="15.4" height="3.1" rx="1.55" fill="#fff" opacity="0.95" />
     <rect x="13.2" y="14.45" width="10.6" height="3.1" rx="1.55" fill="#fff" opacity="0.95" />
-    <rect x="11.4" y="19.9" width="13.6" height="3.1" rx="1.55" fill="oklch(83% 0.145 82)" />
+    <rect x="11.4" y="19.9" width="13.6" height="3.1" rx="1.55" fill="oklch(88% 0.185 118)" />
   </svg>
 );

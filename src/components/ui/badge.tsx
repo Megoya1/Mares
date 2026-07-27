@@ -2,11 +2,12 @@ import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import type { SubmissionState, SyncState, TaskKind } from '@/types/database';
 
-type Tone = 'neutral' | 'brand' | 'credit' | 'success' | 'danger' | 'info' | 'warn';
+type Tone = 'neutral' | 'accent' | 'brand' | 'credit' | 'success' | 'danger' | 'info' | 'warn';
 
 const TONES: Record<Tone, string> = {
   neutral: 'bg-raised text-muted ring-1 ring-inset ring-[var(--hairline)]',
-  brand: 'bg-brand-500/12 text-brand-400 ring-1 ring-inset ring-brand-500/25',
+  accent: 'bg-accent-wash text-accent-ink ring-1 ring-inset ring-accent/28',
+  brand: 'bg-accent-wash text-accent-ink ring-1 ring-inset ring-accent/28',
   credit: 'bg-credit-500/14 text-credit-400 ring-1 ring-inset ring-credit-500/25',
   success: 'bg-success-500/12 text-success-400 ring-1 ring-inset ring-success-500/25',
   danger: 'bg-danger-500/12 text-danger-400 ring-1 ring-inset ring-danger-500/25',

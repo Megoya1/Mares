@@ -8,11 +8,17 @@ import { isSupabaseConfigured } from '@/lib/env';
 import type { SubmissionState } from '@/types/database';
 
 /**
- * Sync engine.
+ * Write queue drain.
  *
- * Drains the outbox whenever the app is online and a Supabase project is
- * configured. Every handler is idempotent, because an entry can be attempted
- * more than once (tab closed mid-flight, 500 from the edge, token refresh race).
+ * This is retry logic, not an offline mode. Mutations are small JSON documents
+ * that land locally first and replay through the network as it allows, so a
+ * submission is not lost to a timeout on hotel wifi. Files no longer pass
+ * through here — they upload directly, with their own progress and their own
+ * retry, because holding design files in the browser to upload later cost far
+ * more in storage and support than it ever returned.
+ *
+ * Every handler is idempotent, because an entry can be attempted more than once
+ * (tab closed mid-flight, 500 from the edge, token refresh race).
  *
  * In demo mode there is nothing to reconcile against, so the engine parks the
  * queue as "local only" instead of burning retries — the UI reports this
@@ -69,31 +75,6 @@ async function refreshCounters() {
 /* Handlers                                                                   */
 /* -------------------------------------------------------------------------- */
 
-async function handleFileUpload(entry: OutboxEntry): Promise<void> {
-  const db = await getDb();
-  const supabase = getSupabaseBrowser();
-  if (!db || !supabase) throw new Error('offline');
-
-  const blobId = String(entry.payload.blob_id ?? '');
-  const queued = await db.get('blobs', blobId);
-  if (!queued) return; // The learner removed the file before it uploaded.
-  if (queued.uploaded) return;
-
-  const { error } = await supabase.storage
-    .from('submissions')
-    .upload(queued.storagePath, queued.blob, {
-      contentType: queued.mime,
-      upsert: true,
-    });
-
-  // A duplicate path means a previous attempt actually succeeded.
-  if (error && !/(already exists|duplicate)/i.test(error.message)) {
-    throw new Error(error.message);
-  }
-
-  await db.put('blobs', { ...queued, uploaded: true });
-}
-
 async function handleSubmissionUpsert(entry: OutboxEntry): Promise<void> {
   const supabase = getSupabaseBrowser();
   const db = await getDb();
@@ -142,15 +123,114 @@ async function handleDayOne(entry: OutboxEntry): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
-async function handleHintUnlock(entry: OutboxEntry): Promise<void> {
+async function handleHintReveal(entry: OutboxEntry): Promise<void> {
   const supabase = getSupabaseBrowser();
   if (!supabase) throw new Error('offline');
 
-  const { error } = await supabase.rpc('unlock_hint', {
+  const { error } = await supabase.rpc('reveal_hint', {
+    p_task_id: String(entry.payload.task_id ?? ''),
+    p_before_attempt: Boolean(entry.payload.before_attempt),
+  });
+  // Already revealed is the expected outcome of a replay, not a failure.
+  if (error && !/duplicate|already/i.test(error.message)) {
+    throw new Error(error.message);
+  }
+}
+
+/**
+ * Buys a challenge server-side.
+ *
+ * The client already debited its local ledger so the UI could move, but the
+ * server is the authority: `unlock_challenge` re-checks the balance under a row
+ * lock and re-derives the price from the `tasks` table, so a tampered client
+ * cannot buy a 130-credit brief for nothing. A refusal is terminal — retrying it
+ * would only fail identically — and `refreshFromServer` then pulls the real
+ * ledger back over the optimistic one.
+ */
+async function handleChallengeUnlock(entry: OutboxEntry): Promise<void> {
+  const supabase = getSupabaseBrowser();
+  if (!supabase) throw new Error('offline');
+
+  const { error } = await supabase.rpc('unlock_challenge', {
     p_task_id: String(entry.payload.task_id ?? ''),
   });
-  // Already unlocked, or the balance was spent on another device: not retryable.
-  if (error && !/INSUFFICIENT_CREDITS|duplicate/i.test(error.message)) {
+  if (error && !/INSUFFICIENT_CREDITS|duplicate|already/i.test(error.message)) {
+    throw new Error(error.message);
+  }
+}
+
+/**
+ * Files a receipt.
+ *
+ * Never a grant: money is settled by the gateway's server-to-server callback,
+ * and this only reconciles the row the client already knows about. Credits are
+ * granted by the database, from the callback, or not at all — a browser must
+ * never be able to talk its own balance upwards.
+ */
+async function handlePurchaseRecord(entry: OutboxEntry): Promise<void> {
+  const supabase = getSupabaseBrowser();
+  if (!supabase) throw new Error('offline');
+
+  const { error } = await supabase.from('purchases').upsert(
+    {
+      id: String(entry.payload.id ?? ''),
+      kind: entry.payload.kind as 'subscription' | 'pack',
+      item: String(entry.payload.item ?? ''),
+      credits: Number(entry.payload.credits ?? 0),
+      amount_minor: Number(entry.payload.amount_minor ?? 0),
+      currency: 'SAR',
+      status: entry.payload.status as 'pending' | 'paid' | 'failed' | 'refunded',
+      provider: String(entry.payload.provider ?? 'demo'),
+      provider_ref: (entry.payload.provider_ref as string | null) ?? null,
+      idempotency_key: String(entry.payload.idempotency_key ?? ''),
+    },
+    { onConflict: 'idempotency_key' },
+  );
+  if (error) throw new Error(error.message);
+}
+
+async function handleSubscriptionSave(entry: OutboxEntry): Promise<void> {
+  const supabase = getSupabaseBrowser();
+  if (!supabase) throw new Error('offline');
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error('unauthenticated');
+
+  // Only the learner's own intent is writable here — RLS blocks the plan, the
+  // period and the status, which belong to the gateway callback.
+  const { error } = await supabase
+    .from('subscriptions')
+    .update({ cancel_at_period_end: Boolean(entry.payload.cancel_at_period_end) })
+    .eq('user_id', user.id);
+  if (error) throw new Error(error.message);
+}
+
+async function handleProfileSave(entry: OutboxEntry): Promise<void> {
+  const supabase = getSupabaseBrowser();
+  if (!supabase) throw new Error('offline');
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error('unauthenticated');
+
+  const { error } = await supabase
+    .from('profiles')
+    .update({
+      full_name: (entry.payload.full_name as string | null) ?? null,
+      handle: (entry.payload.handle as string | null) ?? null,
+      headline: (entry.payload.headline as string | null) ?? null,
+      bio: (entry.payload.bio as string | null) ?? null,
+      city: (entry.payload.city as string | null) ?? null,
+      links: (entry.payload.links as Record<string, string>) ?? {},
+      avatar_url: (entry.payload.avatar_url as string | null) ?? null,
+    })
+    .eq('id', user.id);
+
+  // A taken handle is the learner's problem to fix, not something to retry.
+  if (error && !/duplicate key|unique/i.test(error.message)) {
     throw new Error(error.message);
   }
 }
@@ -272,10 +352,13 @@ async function handleAuditRequest(entry: OutboxEntry): Promise<void> {
 }
 
 const HANDLERS: Record<OutboxEntry['kind'], (entry: OutboxEntry) => Promise<void>> = {
-  'submission.file': handleFileUpload,
   'submission.upsert': handleSubmissionUpsert,
   'dayOne.complete': handleDayOne,
-  'hint.unlock': handleHintUnlock,
+  'hint.reveal': handleHintReveal,
+  'challenge.unlock': handleChallengeUnlock,
+  'purchase.record': handlePurchaseRecord,
+  'subscription.save': handleSubscriptionSave,
+  'profile.save': handleProfileSave,
   'rsvp.set': handleRsvp,
   'portfolio.save': handlePortfolioSave,
   'audit.request': handleAuditRequest,

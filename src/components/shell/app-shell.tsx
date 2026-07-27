@@ -6,8 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ThemeToggle } from '@/components/theme';
 import { SyncIndicator } from '@/components/shell/sync-indicator';
-import { IconButton, Button, ButtonLink } from '@/components/ui/button';
-import { Modal } from '@/components/ui/modal';
+import { IconButton, Button } from '@/components/ui/button';
 import {
   Calendar,
   Coin,
@@ -23,8 +22,8 @@ import {
 } from '@/components/ui/icons';
 import { useOffline } from '@/components/offline-provider';
 import { useRepo } from '@/hooks/use-repo';
-import { getCredits, hasCompletedOnboarding, signOutLocal } from '@/lib/data/repo';
-import { metaGet } from '@/lib/offline/db';
+import { getCredits, hasCompletedOnboarding } from '@/lib/data/repo';
+import { getProfile } from '@/lib/data/profile';
 import { getSupabaseBrowser } from '@/lib/supabase/client';
 import { isSupabaseConfigured } from '@/lib/env';
 import { creditsLabel, formatNumber } from '@/lib/format';
@@ -34,8 +33,12 @@ const NAV = [
   { href: '/dashboard', label: 'متتبّع السبرنت', icon: <Grid className="size-[18px]" /> },
   { href: '/review-room', label: 'غرفة المراجعة', icon: <Calendar className="size-[18px]" /> },
   { href: '/portfolio', label: 'مصدّر الأعمال', icon: <Trophy className="size-[18px]" /> },
+  { href: '/wallet', label: 'المحفظة', icon: <Coin className="size-[18px]" /> },
   { href: '/settings', label: 'الإعدادات', icon: <Settings className="size-[18px]" /> },
 ];
+
+/** The bottom bar fits four; Settings lives in the drawer on small screens. */
+const MOBILE_NAV = NAV.filter((item) => item.href !== '/settings');
 
 /* -------------------------------------------------------------------------- */
 /* Credits                                                                    */
@@ -53,7 +56,7 @@ function CreditsChip() {
    */
   return (
     <Link
-      href="/settings#credits"
+      href="/wallet"
       className={cn(
         'relative flex h-9 items-center gap-2 rounded-xl bg-credit-500/12 px-3',
         'text-[12.5px] font-semibold text-credit-400 ring-1 ring-inset ring-credit-500/25',
@@ -138,13 +141,13 @@ function useStudioGuard() {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
   const ready = useStudioGuard();
   const { updateReady, applyUpdate } = useOffline();
   const [drawer, setDrawer] = useState(false);
-  const [signOutOpen, setSignOutOpen] = useState(false);
-  const { data: name } = useRepo(() => metaGet<string>('user.name'), []);
+  const { data: profile } = useRepo(() => getProfile(), []);
 
+  const name = profile?.full_name ?? null;
+  const avatar = profile?.avatar_url ?? null;
   const initial = (name ?? 'م').trim().charAt(0);
 
   if (!ready) {
@@ -152,7 +155,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="grid min-h-dvh place-items-center">
         <div className="flex flex-col items-center gap-3">
           <Logo className="size-10 rounded-xl" />
-          <div className="size-5 animate-spin rounded-full border-2 border-brand-400 border-t-transparent" />
+          <div className="size-5 animate-spin rounded-full border-2 border-accent border-t-transparent" />
         </div>
       </div>
     );
@@ -203,14 +206,29 @@ export function AppShell({ children }: { children: ReactNode }) {
             <CreditsChip />
             <SyncIndicator />
             <ThemeToggle className="hidden sm:grid" />
-            <button
-              type="button"
-              onClick={() => setSignOutOpen(true)}
-              className="grid size-9 place-items-center rounded-xl bg-brand-500/15 text-[13px] font-semibold text-brand-400 ring-1 ring-inset ring-brand-500/25 transition-colors hover:bg-brand-500/25"
-              aria-label="الحساب"
+            {/*
+              The avatar opens the profile, which is where every user on earth
+              expects it to go. It used to open a sign-out dialog — a destructive
+              action behind the most-clicked control in the header.
+            */}
+            <Link
+              href="/profile"
+              aria-label="ملفك الشخصي"
+              aria-current={pathname === '/profile' ? 'page' : undefined}
+              className={cn(
+                'grid size-9 place-items-center overflow-hidden rounded-xl text-[13px] font-semibold transition-[box-shadow,opacity]',
+                pathname === '/profile'
+                  ? 'bg-accent text-accent-on ring-2 ring-accent/45'
+                  : 'bg-accent-wash text-accent-ink ring-1 ring-inset ring-accent/28 hover:ring-accent/45',
+              )}
             >
-              {initial}
-            </button>
+              {avatar ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={avatar} alt="" className="size-full object-cover" />
+              ) : (
+                initial
+              )}
+            </Link>
           </div>
         </div>
 
@@ -221,10 +239,10 @@ export function AppShell({ children }: { children: ReactNode }) {
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: 'auto', opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
-              className="overflow-hidden border-t border-[var(--hairline)] bg-brand-500/10"
+              className="overflow-hidden border-t border-[var(--hairline)] bg-accent/10"
             >
               <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-                <p className="flex items-center gap-2 text-[12.5px] text-brand-300">
+                <p className="flex items-center gap-2 text-[12.5px] text-accent-ink">
                   <Sparkle className="size-4" />
                   يوجد إصدار أحدث من الاستوديو.
                 </p>
@@ -256,7 +274,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   className={cn(
                     'flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13.5px] transition-colors',
                     active
-                      ? 'bg-brand-500/12 font-medium text-brand-400 ring-1 ring-inset ring-brand-500/22'
+                      ? 'bg-accent-wash font-medium text-accent-ink ring-1 ring-inset ring-accent/25'
                       : 'text-muted hover:bg-raised hover:text-fg',
                   )}
                 >
@@ -268,7 +286,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </nav>
 
           <div className="panel mt-6 p-4">
-            <div className="flex items-center gap-2 text-brand-400">
+            <div className="flex items-center gap-2 text-accent-ink">
               <Layers className="size-4" />
               <p className="text-[12px] font-semibold">سبرنت الهوية</p>
             </div>
@@ -289,7 +307,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
         <div className="mx-auto grid max-w-md grid-cols-4">
-          {NAV.map((item) => {
+          {MOBILE_NAV.map((item) => {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
             return (
               <Link
@@ -297,7 +315,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 href={item.href}
                 className={cn(
                   'flex flex-col items-center gap-1 py-2.5 text-[10.5px] transition-colors',
-                  active ? 'text-brand-400' : 'text-subtle',
+                  active ? 'text-accent-ink' : 'text-subtle',
                 )}
               >
                 {item.icon}
@@ -356,7 +374,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       className={cn(
                         'flex items-center gap-3 rounded-xl px-3.5 py-3 text-[14px] transition-colors',
                         active
-                          ? 'bg-brand-500/12 font-medium text-brand-400'
+                          ? 'bg-accent-wash font-medium text-accent-ink'
                           : 'text-muted hover:bg-raised hover:text-fg',
                       )}
                     >
@@ -376,39 +394,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         ) : null}
       </AnimatePresence>
 
-      {/* -------------------------------------------------------- account modal */}
-      <Modal
-        open={signOutOpen}
-        onClose={() => setSignOutOpen(false)}
-        title={name ? `${name}` : 'الحساب'}
-        description="الخروج يمسح النسخة المحفوظة على هذا الجهاز."
-        size="sm"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setSignOutOpen(false)}>
-              إلغاء
-            </Button>
-            <Button
-              variant="danger"
-              onClick={async () => {
-                await signOutLocal();
-                router.replace('/');
-              }}
-            >
-              تسجيل الخروج
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-3">
-          <p className="text-[13.5px] leading-6 text-muted">
-            تأكّد من أن قائمة الإرسال فارغة قبل الخروج، وإلا فستفقد ما لم يُرسل بعد.
-          </p>
-          <ButtonLink href="/settings" variant="secondary" block>
-            الإعدادات والتخزين
-          </ButtonLink>
-        </div>
-      </Modal>
     </div>
   );
 }

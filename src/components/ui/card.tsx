@@ -45,7 +45,7 @@ export function CardHeader({
     <div className={cn('flex items-start justify-between gap-4 px-5 pt-5 pb-4', className)}>
       <div className="flex min-w-0 items-start gap-3">
         {icon ? (
-          <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl bg-raised text-brand-400">
+          <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl bg-raised text-accent-ink">
             {icon}
           </span>
         ) : null}
@@ -95,7 +95,7 @@ export function Stat({
 }) {
   const tones = {
     default: 'text-fg',
-    brand: 'text-brand-400',
+    brand: 'text-accent-ink',
     credit: 'text-credit-400',
     success: 'text-success-400',
   } as const;

@@ -13,11 +13,11 @@ export default function NotFound() {
       <div aria-hidden className="grid-bg pointer-events-none absolute inset-0 opacity-60" />
 
       <div className="relative max-w-md text-center">
-        <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-raised text-brand-400">
+        <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-raised text-accent-ink">
           <Target className="size-6" />
         </div>
 
-        <p className="num mt-6 text-[13px] font-semibold text-brand-400">404</p>
+        <p className="num mt-6 text-[13px] font-semibold text-accent-ink">404</p>
         <h1 className="mt-2 text-2xl leading-tight font-bold tracking-tight">
           لا يوجد شيء على هذا الرابط
         </h1>

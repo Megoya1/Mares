@@ -34,7 +34,7 @@ export function AuditPanel({ status, audit }: { status: AuditState; audit: Audit
     return (
       <div className="rounded-xl bg-sunken px-4 py-4">
         <p className="flex items-center gap-2 text-[13px] font-medium text-muted">
-          <Bolt className="size-4 text-brand-400" />
+          <Bolt className="size-4 text-accent-ink" />
           التدقيق الآلي
         </p>
         <p className="mt-1.5 text-[12.5px] leading-6 text-subtle">
@@ -96,7 +96,7 @@ export function AuditPanel({ status, audit }: { status: AuditState; audit: Audit
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="flex items-center gap-2 text-[13px] font-semibold">
-          <Bolt className="size-4 text-brand-400" />
+          <Bolt className="size-4 text-accent-ink" />
           نتيجة التدقيق الآلي
         </p>
         <Badge tone={verdict.tone} dot>

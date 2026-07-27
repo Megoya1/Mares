@@ -5,8 +5,23 @@
  * ============================================================================
  * DESIGN OS — DESIGN SYSTEM
  * ----------------------------------------------------------------------------
+ * A platform that teaches design is judged by a harsher standard than a normal
+ * dashboard, so the system leans editorial rather than generic-SaaS:
+ *
+ *  1. TYPE CARRIES THE HIERARCHY. Readex Pro for display, IBM Plex Sans Arabic
+ *     for everything else. Large display sizes against small body text, rather
+ *     than a dozen similar mid-sizes separated by borders.
+ *  2. RULES AND SPACE, NOT BOXES. Nested cards read as an admin tool. Sections
+ *     are separated by hairlines and generous space; `panel` is for genuinely
+ *     raised things only.
+ *  3. ONE HIGH-CONTRAST ACTION. The primary button is an ink inversion
+ *     (near-white on near-black), not a coloured gradient. Chroma is reserved:
+ *     lime for live/active state, amber for credits, and that is nearly all.
+ *  4. NO LETTER-SPACING ON ARABIC — ever. Tracking breaks the cursive joins.
+ *     Negative tracking is scoped to Latin runs only.
+ *
  * Theme strategy: `data-theme` on <html>, written by an inline script before
- * first paint (see ThemeScript) so there is no flash. Dark is the default.
+ * first paint. Dark is the default.
  * ============================================================================
  */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
@@ -15,67 +30,94 @@
  * SEMANTIC TOKENS — light
  * ------------------------------------------------------------------------ */
 :root {
-  --canvas: oklch(97.8% 0.003 264);
-  --canvas-deep: oklch(95.4% 0.005 264);
+  --canvas: oklch(98.4% 0.002 90);
+  --canvas-deep: oklch(95.6% 0.003 90);
   --surface: oklch(100% 0 0);
-  --surface-raised: oklch(98.6% 0.004 264);
-  --surface-sunken: oklch(96% 0.005 264);
+  --surface-raised: oklch(97.4% 0.002 90);
+  --surface-sunken: oklch(96% 0.003 90);
 
-  --fg: oklch(18% 0.02 264);
-  --fg-muted: oklch(48% 0.018 264);
-  --fg-subtle: oklch(62% 0.015 264);
-  --fg-inverted: oklch(98% 0 0);
+  --fg: oklch(16% 0.006 270);
+  --fg-muted: oklch(46% 0.008 270);
+  --fg-subtle: oklch(64% 0.008 270);
+  --fg-inverted: oklch(98% 0.002 90);
 
-  --line: oklch(91% 0.007 264);
-  --line-strong: oklch(84% 0.01 264);
-  --hairline: oklch(18% 0.02 264 / 0.08);
+  /* The primary action inverts the canvas. */
+  --action: oklch(16% 0.006 270);
+  --action-fg: oklch(98% 0.002 90);
+  --action-hover: oklch(26% 0.008 270);
 
-  --glass-bg: oklch(100% 0 0 / 0.72);
-  --glass-line: oklch(18% 0.02 264 / 0.09);
+  --line: oklch(91.5% 0.004 270);
+  --line-strong: oklch(83% 0.006 270);
+  --hairline: oklch(16% 0.006 270 / 0.1);
+
+  --glass-bg: oklch(100% 0 0 / 0.78);
+  --glass-line: oklch(16% 0.006 270 / 0.08);
   --glass-blur: 20px;
 
-  --shadow-ambient: 0 1px 2px oklch(18% 0.02 264 / 0.06), 0 8px 24px -12px oklch(18% 0.02 264 / 0.14);
-  --shadow-lifted: 0 2px 4px oklch(18% 0.02 264 / 0.05), 0 24px 48px -16px oklch(18% 0.02 264 / 0.22);
+  --shadow-ambient: 0 1px 2px oklch(16% 0.006 270 / 0.05), 0 8px 24px -14px oklch(16% 0.006 270 / 0.12);
+  --shadow-lifted: 0 2px 4px oklch(16% 0.006 270 / 0.04), 0 28px 56px -20px oklch(16% 0.006 270 / 0.2);
 
-  --grid-line: oklch(18% 0.02 264 / 0.045);
-  --scrim: oklch(20% 0.02 264 / 0.42);
+  --grid-line: oklch(16% 0.006 270 / 0.04);
+  --scrim: oklch(20% 0.006 270 / 0.4);
+
+  /*
+   * The accent has two jobs with different contrast needs:
+   *   --accent      a FILL, always the bright lime, always carries dark ink
+   *   --accent-ink  the accent as TEXT on the canvas — must darken in light mode,
+   *                 because bright lime on white fails contrast badly
+   */
+  --accent: oklch(82% 0.2 120);
+  --accent-on: oklch(20% 0.05 125);
+  --accent-ink: oklch(52% 0.135 125);
+  --accent-wash: oklch(82% 0.2 120 / 0.14);
 }
 
 /* --------------------------------------------------------------------------
  * SEMANTIC TOKENS — dark (the product default)
+ * Near-neutral ink rather than blue-grey: it makes the lime read as a signal
+ * and keeps photography and student work looking true.
  * ------------------------------------------------------------------------ */
 [data-theme='dark'] {
-  --canvas: oklch(14.5% 0.012 268);
-  --canvas-deep: oklch(11.8% 0.011 268);
-  --surface: oklch(17.6% 0.014 268);
-  --surface-raised: oklch(21% 0.016 268);
-  --surface-sunken: oklch(13% 0.012 268);
+  --canvas: oklch(12.2% 0.004 270);
+  --canvas-deep: oklch(9.5% 0.004 270);
+  --surface: oklch(15.4% 0.005 270);
+  --surface-raised: oklch(18.6% 0.006 270);
+  --surface-sunken: oklch(10.8% 0.004 270);
 
-  --fg: oklch(96% 0.004 268);
-  --fg-muted: oklch(72% 0.012 268);
-  --fg-subtle: oklch(56% 0.014 268);
-  --fg-inverted: oklch(15% 0.014 268);
+  --fg: oklch(96.5% 0.003 90);
+  --fg-muted: oklch(71% 0.006 270);
+  --fg-subtle: oklch(54% 0.008 270);
+  --fg-inverted: oklch(12.2% 0.004 270);
 
-  --line: oklch(26% 0.016 268);
-  --line-strong: oklch(34% 0.018 268);
-  --hairline: oklch(100% 0 0 / 0.08);
+  --action: oklch(96.5% 0.003 90);
+  --action-fg: oklch(12.2% 0.004 270);
+  --action-hover: oklch(88% 0.004 90);
 
-  --glass-bg: oklch(19% 0.015 268 / 0.62);
+  --line: oklch(24% 0.006 270);
+  --line-strong: oklch(33% 0.007 270);
+  --hairline: oklch(100% 0 0 / 0.09);
+
+  --glass-bg: oklch(15% 0.005 270 / 0.66);
   --glass-line: oklch(100% 0 0 / 0.08);
   --glass-blur: 22px;
 
-  --shadow-ambient: 0 1px 2px oklch(0% 0 0 / 0.4), 0 8px 24px -12px oklch(0% 0 0 / 0.55);
-  --shadow-lifted: 0 2px 6px oklch(0% 0 0 / 0.45), 0 28px 56px -18px oklch(0% 0 0 / 0.7);
+  --shadow-ambient: 0 1px 2px oklch(0% 0 0 / 0.5), 0 8px 24px -14px oklch(0% 0 0 / 0.6);
+  --shadow-lifted: 0 2px 6px oklch(0% 0 0 / 0.5), 0 32px 64px -24px oklch(0% 0 0 / 0.75);
 
-  --grid-line: oklch(100% 0 0 / 0.035);
-  --scrim: oklch(8% 0.01 268 / 0.68);
+  --grid-line: oklch(100% 0 0 / 0.032);
+  --scrim: oklch(6% 0.004 270 / 0.72);
+
+  --accent: oklch(82% 0.2 120);
+  --accent-on: oklch(18% 0.05 125);
+  --accent-ink: oklch(87% 0.18 119);
+  --accent-wash: oklch(82% 0.2 120 / 0.13);
 }
 
 /* --------------------------------------------------------------------------
- * TAILWIND THEME — `inline` so utilities point at the live custom property
- * and therefore re-resolve when the theme flips.
+ * TAILWIND THEME — `inline` so utilities re-resolve when the theme flips
  * ------------------------------------------------------------------------ */
 @theme inline {
+  --font-display: 'Readex Pro', 'IBM Plex Sans Arabic', ui-sans-serif, system-ui, sans-serif;
   --font-sans: 'IBM Plex Sans Arabic', ui-sans-serif, system-ui, 'Segoe UI', Tahoma, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
 
@@ -90,6 +132,15 @@
   --color-subtle: var(--fg-subtle);
   --color-inverted: var(--fg-inverted);
 
+  --color-action: var(--action);
+  --color-action-fg: var(--action-fg);
+  --color-action-hover: var(--action-hover);
+
+  --color-accent: var(--accent);
+  --color-accent-on: var(--accent-on);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-wash: var(--accent-wash);
+
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-hairline: var(--hairline);
@@ -98,52 +149,55 @@
   --shadow-ambient: var(--shadow-ambient);
   --shadow-lifted: var(--shadow-lifted);
 
-  --radius-card: 1rem;
-  --radius-panel: 1.375rem;
+  --radius-card: 0.875rem;
+  --radius-panel: 1.25rem;
 
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 /* --------------------------------------------------------------------------
- * BRAND SCALE — identical in both themes (accent hues are theme-independent)
+ * CHROMA — deliberately narrow.
+ *   accent  lime    live / active / progress / the alignment-guide motif
+ *   credit  amber   the currency, and nothing else
+ *   success emerald · danger rose · info cyan · warn orange — semantic only
+ * `brand` is retained as a muted secondary for a few informational surfaces.
  * ------------------------------------------------------------------------ */
 @theme {
-  --color-brand-50: oklch(96.5% 0.02 285);
-  --color-brand-100: oklch(93% 0.04 285);
-  --color-brand-200: oklch(87% 0.08 285);
-  --color-brand-300: oklch(78% 0.13 285);
-  --color-brand-400: oklch(70% 0.18 285);
-  --color-brand-500: oklch(62% 0.215 285);
-  --color-brand-600: oklch(54% 0.225 285);
-  --color-brand-700: oklch(46% 0.2 285);
-  --color-brand-800: oklch(37% 0.16 285);
-  --color-brand-900: oklch(28% 0.11 285);
+  --color-accent-200: oklch(95% 0.09 118);
+  --color-accent-300: oklch(92% 0.14 118);
+  --color-accent-400: oklch(88% 0.185 118);
+  --color-accent-500: oklch(82% 0.2 120);
+  --color-accent-600: oklch(70% 0.18 122);
+  --color-accent-700: oklch(56% 0.145 124);
 
-  /* Credits / gamification */
-  --color-credit-300: oklch(89% 0.11 85);
-  --color-credit-400: oklch(83% 0.145 82);
-  --color-credit-500: oklch(76% 0.16 78);
+  --color-credit-300: oklch(90% 0.1 85);
+  --color-credit-400: oklch(84% 0.14 82);
+  --color-credit-500: oklch(77% 0.155 78);
   --color-credit-600: oklch(66% 0.15 72);
 
-  --color-success-400: oklch(80% 0.15 165);
-  --color-success-500: oklch(72% 0.16 163);
-  --color-success-600: oklch(62% 0.15 163);
+  --color-brand-300: oklch(80% 0.09 275);
+  --color-brand-400: oklch(72% 0.12 275);
+  --color-brand-500: oklch(62% 0.15 275);
+  --color-brand-600: oklch(52% 0.15 275);
 
-  --color-danger-400: oklch(72% 0.18 18);
-  --color-danger-500: oklch(64% 0.21 17);
-  --color-danger-600: oklch(55% 0.2 17);
+  --color-success-400: oklch(80% 0.14 165);
+  --color-success-500: oklch(72% 0.155 163);
+  --color-success-600: oklch(62% 0.145 163);
 
-  --color-info-400: oklch(80% 0.12 210);
-  --color-info-500: oklch(72% 0.14 212);
+  --color-danger-400: oklch(72% 0.17 18);
+  --color-danger-500: oklch(64% 0.2 17);
+  --color-danger-600: oklch(55% 0.19 17);
 
-  --color-warn-400: oklch(83% 0.15 65);
-  --color-warn-500: oklch(75% 0.16 62);
+  --color-info-400: oklch(81% 0.11 215);
+  --color-info-500: oklch(73% 0.13 215);
+
+  --color-warn-400: oklch(84% 0.14 65);
+  --color-warn-500: oklch(76% 0.15 62);
 
   --animate-shimmer: shimmer 2.2s linear infinite;
-  --animate-pulse-ring: pulse-ring 2.4s var(--ease-out-expo) infinite;
   --animate-float: float 7s ease-in-out infinite;
-  --animate-tick: tick 0.4s var(--ease-spring);
+  --animate-rise: rise 0.5s var(--ease-out-expo) both;
 }
 
 @keyframes shimmer {
@@ -152,18 +206,6 @@
   }
   100% {
     background-position: -200% 0;
-  }
-}
-
-@keyframes pulse-ring {
-  0% {
-    box-shadow: 0 0 0 0 var(--tw-shadow-color, oklch(62% 0.215 285 / 0.45));
-  }
-  70% {
-    box-shadow: 0 0 0 14px oklch(62% 0.215 285 / 0);
-  }
-  100% {
-    box-shadow: 0 0 0 0 oklch(62% 0.215 285 / 0);
   }
 }
 
@@ -177,14 +219,14 @@
   }
 }
 
-@keyframes tick {
-  0% {
-    transform: scale(0.86);
-    opacity: 0.6;
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
   }
-  100% {
-    transform: scale(1);
+  to {
     opacity: 1;
+    transform: none;
   }
 }
 
@@ -208,21 +250,28 @@
     background-color: var(--canvas);
     color: var(--fg);
     font-family: var(--font-sans);
-    font-feature-settings: 'ss01', 'cv01';
+    font-size: 0.9375rem; /* 15px — body text, not 14 */
+    line-height: 1.75;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overscroll-behavior-y: none;
   }
 
-  /* Arabic sits better with slightly looser leading and no letter-spacing. */
+  /*
+   * Headings use the display face. `letter-spacing: 0` is not a default we can
+   * rely on — Tailwind's tracking utilities and browser defaults both interfere,
+   * and any tracking at all visibly breaks Arabic cursive joins.
+   */
   h1,
   h2,
   h3,
   h4,
   h5,
   h6 {
+    font-family: var(--font-display);
+    font-weight: 600;
     letter-spacing: 0;
-    line-height: 1.35;
+    line-height: 1.25;
     text-wrap: balance;
   }
 
@@ -231,23 +280,23 @@
   }
 
   ::selection {
-    background-color: oklch(62% 0.215 285 / 0.28);
+    background-color: oklch(82% 0.2 120 / 0.3);
     color: var(--fg);
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-brand-400);
+    outline: 2px solid var(--color-accent-400);
     outline-offset: 2px;
-    border-radius: 4px;
+    border-radius: 3px;
   }
 
-  /* Native controls must know the document direction to lay out correctly. */
   input,
   textarea,
   select,
   button {
     font: inherit;
     color: inherit;
+    letter-spacing: 0;
   }
 
   input::placeholder,
@@ -255,7 +304,6 @@
     color: var(--fg-subtle);
   }
 
-  /* Thin, theme-aware scrollbars (Linear-style). */
   * {
     scrollbar-width: thin;
     scrollbar-color: var(--line-strong) transparent;
@@ -294,24 +342,87 @@
 }
 
 /* ==========================================================================
- * UTILITIES
+ * TYPOGRAPHY UTILITIES — the editorial scale
  * ======================================================================== */
 
-/* Glassmorphism — used sparingly: header, overlays, floating panels. */
+@utility display-1 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: clamp(2.35rem, 6.4vw, 4.25rem);
+  line-height: 1.06;
+  letter-spacing: 0;
+  text-wrap: balance;
+}
+
+@utility display-2 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: clamp(1.85rem, 4.6vw, 2.9rem);
+  line-height: 1.12;
+  letter-spacing: 0;
+  text-wrap: balance;
+}
+
+@utility display-3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: clamp(1.375rem, 3.2vw, 1.95rem);
+  line-height: 1.2;
+  letter-spacing: 0;
+  text-wrap: balance;
+}
+
+@utility title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.0625rem;
+  line-height: 1.45;
+  letter-spacing: 0;
+}
+
+/* Small label above a block. Arabic gets no tracking, so weight + colour do the
+ * work that uppercase + letter-spacing would do in Latin. */
+@utility overline {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 0.6875rem;
+  line-height: 1.4;
+  letter-spacing: 0;
+  color: var(--fg-subtle);
+}
+
+/* Comfortable reading measure for Arabic prose. */
+@utility measure {
+  max-width: 62ch;
+}
+
+@utility measure-tight {
+  max-width: 48ch;
+}
+
+/* Latin-only tracking. Applying this to Arabic would break the joins. */
+@utility latin {
+  font-feature-settings: 'kern';
+  letter-spacing: -0.011em;
+}
+
+/* ==========================================================================
+ * SURFACE UTILITIES
+ * ======================================================================== */
+
 @utility glass {
   background-color: var(--glass-bg);
-  backdrop-filter: blur(var(--glass-blur)) saturate(160%);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(160%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(155%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(155%);
   border: 1px solid var(--glass-line);
 }
 
 @utility glass-flat {
   background-color: var(--glass-bg);
-  backdrop-filter: blur(var(--glass-blur)) saturate(160%);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(160%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(155%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(155%);
 }
 
-/* 1px hairline that survives fractional device pixel ratios. */
 @utility hairline {
   border: 1px solid var(--hairline);
 }
@@ -324,7 +435,6 @@
   border-block-start: 1px solid var(--hairline);
 }
 
-/* Logical-property inline border — RTL safe (renders on the right in RTL). */
 @utility hairline-s {
   border-inline-start: 1px solid var(--hairline);
 }
@@ -333,7 +443,7 @@
   border-inline-end: 1px solid var(--hairline);
 }
 
-/* The standard content surface. */
+/* A raised surface. Used sparingly — most sections are rules and space. */
 @utility panel {
   background-color: var(--surface);
   border: 1px solid var(--hairline);
@@ -341,12 +451,39 @@
   box-shadow: var(--shadow-ambient);
 }
 
-/* Blueprint grid used behind hero / empty states. */
+/* A section with no chrome at all: the default grouping mechanism. */
+@utility block-plain {
+  border-block-start: 1px solid var(--hairline);
+  padding-block-start: 1.75rem;
+}
+
+/*
+ * The signature motif: a vertical alignment guide, borrowed from the logo and
+ * from the Day 1 Shock. Used to mark the inline-start edge of a content column.
+ */
+@utility guide {
+  position: relative;
+}
+
+@utility guide::before {
+  content: '';
+  position: absolute;
+  inset-block: 0.25rem;
+  inset-inline-start: 0;
+  width: 2px;
+  border-radius: 2px;
+  background: linear-gradient(
+    to bottom,
+    var(--color-accent-500),
+    oklch(82% 0.2 120 / 0.08)
+  );
+}
+
 @utility grid-bg {
   background-image:
     linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
     linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
-  background-size: 44px 44px;
+  background-size: 48px 48px;
 }
 
 @utility dot-bg {
@@ -354,34 +491,48 @@
   background-size: 22px 22px;
 }
 
-/* Brand glow for primary CTAs and active timeline nodes. */
-@utility glow-brand {
+/* ==========================================================================
+ * DECORATIVE
+ * ======================================================================== */
+
+/* An oversized numeral used as a graphic element, not as data. */
+@utility numeral-xl {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(3.5rem, 12vw, 7rem);
+  line-height: 0.82;
+  letter-spacing: 0;
+  color: color-mix(in oklab, var(--fg) 9%, transparent);
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+@utility glow-accent {
   box-shadow:
-    0 0 0 1px oklch(62% 0.215 285 / 0.35),
-    0 8px 30px -8px oklch(62% 0.215 285 / 0.5);
+    0 0 0 1px oklch(82% 0.2 120 / 0.3),
+    0 10px 34px -12px oklch(82% 0.2 120 / 0.4);
 }
 
 @utility glow-credit {
   box-shadow:
-    0 0 0 1px oklch(76% 0.16 78 / 0.32),
-    0 8px 26px -10px oklch(76% 0.16 78 / 0.45);
+    0 0 0 1px oklch(77% 0.155 78 / 0.3),
+    0 8px 26px -12px oklch(77% 0.155 78 / 0.42);
 }
 
-/* Gradient text for headline accents. */
 @utility text-gradient {
-  background-image: linear-gradient(105deg, var(--fg) 0%, var(--fg) 45%, var(--color-brand-400) 100%);
+  background-image: linear-gradient(100deg, var(--fg) 0%, var(--fg) 52%, var(--color-accent-400) 100%);
   background-clip: text;
   -webkit-background-clip: text;
   color: transparent;
 }
 
-/* Skeleton shimmer. Direction-agnostic because it animates a background. */
 @utility shimmer {
   background-image: linear-gradient(
     90deg,
     transparent 0%,
     var(--hairline) 20%,
-    oklch(100% 0 0 / 0.12) 40%,
+    oklch(100% 0 0 / 0.1) 40%,
     transparent 60%
   );
   background-size: 200% 100%;
@@ -398,8 +549,10 @@
 
 /*
  * Numeric isolation. Inside RTL text, composite numeric strings ("3 / 14",
- * "12:30 – 14:00", "+250") get reordered by the bidi algorithm. Isolating them
- * in an LTR box keeps them readable while the surrounding paragraph stays RTL.
+ * "19:00 – 20:30") get reordered by the bidi algorithm — and rule W2 turns a
+ * European number following an Arabic letter into an Arabic-Number type, which
+ * scrambles it. Isolating in an LTR box fixes it, so NEVER put Arabic letters
+ * inside a `.num`.
  */
 @utility num {
   font-family: var(--font-mono);
@@ -407,36 +560,33 @@
   direction: ltr;
   unicode-bidi: isolate;
   display: inline-block;
+  letter-spacing: 0;
 }
 
 @utility tnum {
   font-variant-numeric: tabular-nums;
 }
 
-/* Mirror decorative directional glyphs when the document is RTL. */
 @utility flip-rtl {
   [dir='rtl'] & {
     transform: scaleX(-1);
   }
 }
 
-/* Clamp helpers (line-clamp ships with Tailwind, this is the RTL-safe fade). */
 @utility mask-fade-b {
   mask-image: linear-gradient(to bottom, black 65%, transparent 100%);
 }
 
-/* Locked/blurred content — hint videos, locked sprint days. */
 @utility locked-blur {
-  filter: blur(7px) saturate(0.6);
+  filter: blur(7px) saturate(0.55);
   pointer-events: none;
   user-select: none;
 }
 
-/* Drag-active dropzone treatment. */
 @utility dropzone-active {
-  border-color: var(--color-brand-400);
-  background-color: oklch(62% 0.215 285 / 0.07);
-  box-shadow: inset 0 0 0 1px oklch(62% 0.215 285 / 0.3);
+  border-color: var(--color-accent-500);
+  background-color: oklch(82% 0.2 120 / 0.06);
+  box-shadow: inset 0 0 0 1px oklch(82% 0.2 120 / 0.28);
 }
 
 /* ==========================================================================
@@ -449,14 +599,16 @@
     --canvas-deep: #ffffff;
     --surface: #ffffff;
     --surface-raised: #ffffff;
-    --surface-sunken: #f6f6f8;
-    --fg: #101014;
-    --fg-muted: #4a4a56;
-    --fg-subtle: #75757f;
-    --line: #d8d8e0;
-    --hairline: rgba(16, 16, 20, 0.12);
+    --surface-sunken: #f6f6f7;
+    --fg: #0c0c0f;
+    --fg-muted: #45454f;
+    --fg-subtle: #71717a;
+    --action: #0c0c0f;
+    --action-fg: #ffffff;
+    --line: #d9d9de;
+    --hairline: rgba(12, 12, 15, 0.13);
     --glass-bg: #ffffff;
-    --glass-line: rgba(16, 16, 20, 0.12);
+    --glass-line: rgba(12, 12, 15, 0.13);
     --shadow-ambient: none;
     --shadow-lifted: none;
   }

@@ -2,17 +2,21 @@
 
 import { useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
-import { Card, CardBody, Eyebrow } from '@/components/ui/card';
-import { Badge, CreditChip, SubmissionBadge, SyncBadge, TaskKindBadge } from '@/components/ui/badge';
+import { SubmissionBadge, SyncBadge } from '@/components/ui/badge';
 import { ButtonLink } from '@/components/ui/button';
-import { Markdown } from '@/components/ui/markdown';
 import { SkeletonCard } from '@/components/ui/skeleton';
 import { WorkPanel } from '@/components/task/work-panel';
-import { ArrowPrev, Clock, FileText, Layers } from '@/components/ui/icons';
+import { BriefPanel } from '@/components/task/brief-panel';
+import { ArrowPrev } from '@/components/ui/icons';
 import { useRepo } from '@/hooks/use-repo';
-import { ensureDraft, getBoard, getSubmissionForTask, getTask } from '@/lib/data/repo';
-import { formatMinutes } from '@/lib/format';
+import {
+  ensureDraft,
+  getBoard,
+  getSubmissionForTask,
+  getTask,
+  saveSubmission,
+} from '@/lib/data/repo';
+import { TRACKS } from '@/lib/data/curriculum';
 
 /**
  * The reading half of the workspace, plus the layout that pairs it with
@@ -34,6 +38,8 @@ export function TaskWorkspace({ taskId }: { taskId: string }) {
     [board, taskId],
   );
 
+  const trackTitle = board ? TRACKS[board.track].title : 'Design OS';
+
   if (loading || !task) {
     return (
       <div className="space-y-4">
@@ -43,8 +49,6 @@ export function TaskWorkspace({ taskId }: { taskId: string }) {
     );
   }
 
-  const spec = task.deliverable_spec;
-  const requiredCount = spec.count ?? 1;
 
   return (
     <div className="space-y-4">
@@ -72,69 +76,19 @@ export function TaskWorkspace({ taskId }: { taskId: string }) {
           Brief first in DOM order: under dir="rtl" that puts it on the right,
           where the eye starts. The workspace sits to its left.
         */}
-        <motion.div
-          initial={{ opacity: 0, x: 12 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-          className="lg:sticky lg:top-24"
-        >
-          <Card>
-            <div className="hairline-b flex items-start gap-3.5 px-5 py-4">
-              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-500/12 text-[16px] font-bold text-brand-400">
-                {task.client_logo_hint ?? 'D'}
-              </span>
-              <div className="min-w-0 flex-1">
-                <Eyebrow>بريف عميل</Eyebrow>
-                <p className="mt-0.5 truncate text-[14px] font-semibold">{task.client_name}</p>
-              </div>
-              <TaskKindBadge kind={task.kind} />
-            </div>
-
-            <div className="px-5 pt-4">
-              <h1 className="text-[clamp(1.2rem,3vw,1.5rem)] leading-tight font-bold tracking-tight">
-                {task.title}
-              </h1>
-
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                {dayInfo ? (
-                  <Badge tone="neutral" icon={<Layers className="size-3.5" />}>
-                    اليوم <span className="num">{dayInfo.day.day_number}</span> · {dayInfo.day.title}
-                  </Badge>
-                ) : null}
-                <Badge tone="neutral" icon={<Clock className="size-3.5" />}>
-                  {formatMinutes(task.estimated_minutes)}
-                </Badge>
-                {task.credit_reward > 0 ? <CreditChip amount={task.credit_reward} signed /> : null}
-              </div>
-            </div>
-
-            <CardBody className="pt-5">
-              <Markdown source={task.client_brief} />
-
-              {/* Deliverable spec — the literal contract for this task. */}
-              <div className="mt-6 rounded-xl bg-sunken p-4">
-                <p className="flex items-center gap-2 text-[12.5px] font-semibold">
-                  <FileText className="size-4 text-brand-400" />
-                  المخرَج المطلوب
-                </p>
-                <dl className="mt-3 grid gap-2.5 sm:grid-cols-2">
-                  {[
-                    ['الصيغة', spec.format ?? '—'],
-                    ['العدد', String(requiredCount)],
-                    ...(spec.dimensions ? [['المقاس', spec.dimensions]] : []),
-                    ...(spec.pages ? [['الصفحات', String(spec.pages)]] : []),
-                    ...(spec.accepts ? [['الملفات المقبولة', spec.accepts.join(', ')]] : []),
-                  ].map(([label, value]) => (
-                    <div key={label} className="min-w-0">
-                      <dt className="text-[10.5px] text-subtle">{label}</dt>
-                      <dd className="mt-0.5 truncate text-[12.5px] font-medium">{value}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </div>
-            </CardBody>
-          </Card>
-        </motion.div>
+        <BriefPanel
+          task={task}
+          dayNumber={dayInfo?.day.day_number ?? null}
+          dayTitle={dayInfo?.day.title ?? null}
+          trackTitle={trackTitle}
+          chosenVariant={submission?.variant_choice ?? null}
+          onChooseVariant={(id) =>
+            void saveSubmission({ taskId: task.id, status: 'draft', variantChoice: id })
+          }
+          locked={
+            submission?.status === 'approved' || submission?.status === 'in_review'
+          }
+        />
 
         {/*
           Keyed on the submission's client uuid: the panel initialises its form

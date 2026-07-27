@@ -1,6 +1,7 @@
 import { TaskWorkspace } from '@/components/task/task-workspace';
 import { getSupabasePublic } from '@/lib/supabase/public';
-import { DEMO_TASKS } from '@/lib/data/content';
+import { TASKS } from '@/lib/data/curriculum';
+import { SHOCK_TASKS } from '@/lib/data/shocks';
 
 /**
  * Task route shell.
@@ -20,8 +21,8 @@ export async function generateStaticParams() {
   }
 
   // No project configured (CI, or a pure demo deployment): the bundled
-  // curriculum is the full set of task ids.
-  return DEMO_TASKS.map((task) => ({ id: task.id }));
+  // curriculum plus the onboarding shocks are the full set of task ids.
+  return [...TASKS, ...SHOCK_TASKS].map((task) => ({ id: task.id }));
 }
 
 export default async function TaskPage({ params }: { params: Promise<{ id: string }> }) {

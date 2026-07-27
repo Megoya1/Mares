@@ -101,7 +101,7 @@ function Callback() {
   return (
     <div className="flex flex-col items-center gap-4">
       <Logo className="size-10 rounded-xl" />
-      <div className="size-5 animate-spin rounded-full border-2 border-brand-400 border-t-transparent" />
+      <div className="size-5 animate-spin rounded-full border-2 border-accent border-t-transparent" />
       <p className="text-[13px] text-muted">جارٍ إكمال الدخول…</p>
     </div>
   );
@@ -112,7 +112,7 @@ export default function AuthCallbackPage() {
     <div className="grid min-h-dvh place-items-center px-5">
       <Suspense
         fallback={
-          <div className="size-5 animate-spin rounded-full border-2 border-brand-400 border-t-transparent" />
+          <div className="size-5 animate-spin rounded-full border-2 border-accent border-t-transparent" />
         }
       >
         <Callback />

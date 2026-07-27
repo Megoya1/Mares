@@ -5,18 +5,18 @@ import { SkeletonCard } from '@/components/ui/skeleton';
 import { PortfolioEditor } from '@/components/portfolio/portfolio-editor';
 import { Trophy } from '@/components/ui/icons';
 import { useRepo } from '@/hooks/use-repo';
-import { getBoard, getPortfolio, getSprint, getSubmissions } from '@/lib/data/repo';
+import { getActiveSprint, getBoard, getPortfolio, getSubmissions } from '@/lib/data/repo';
 import { metaGet } from '@/lib/offline/db';
 
 export default function PortfolioPage() {
-  const sprint = getSprint();
+  const { data: sprint } = useRepo(() => getActiveSprint(), []);
 
   const { data: board, loading: boardLoading } = useRepo(() => getBoard(), []);
   const { data: submissions, loading: subsLoading } = useRepo(() => getSubmissions(), []);
   const { data: stored, loading: storedLoading } = useRepo(() => getPortfolio(), []);
   const { data: name } = useRepo(() => metaGet<string>('user.name'), []);
 
-  const loading = boardLoading || subsLoading || storedLoading;
+  const loading = boardLoading || subsLoading || storedLoading || !sprint;
   const authorName = (name ?? '').trim() || 'مصمم Design OS';
 
   const delivered =
@@ -41,7 +41,7 @@ export default function PortfolioPage() {
         </p>
       </header>
 
-      {loading || !board || !submissions ? (
+      {loading || !board || !submissions || !sprint ? (
         <div className="space-y-4">
           <SkeletonCard />
           <SkeletonCard />

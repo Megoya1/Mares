@@ -153,7 +153,7 @@ function LoginForm() {
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             placeholder="you@example.com"
-            className="mt-2 h-12 w-full rounded-xl bg-raised px-4 text-start text-[15px] text-fg outline-none hairline transition-colors placeholder:text-subtle focus:ring-2 focus:ring-brand-500/40"
+            className="mt-2 h-12 w-full rounded-xl bg-raised px-4 text-start text-[15px] text-fg outline-none hairline transition-colors placeholder:text-subtle focus:ring-2 focus:ring-accent/42"
           />
         </div>
 
@@ -169,7 +169,7 @@ function LoginForm() {
               autoComplete="current-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              className="mt-2 h-12 w-full rounded-xl bg-raised px-4 text-start text-[15px] text-fg outline-none hairline transition-colors placeholder:text-subtle focus:ring-2 focus:ring-brand-500/40"
+              className="mt-2 h-12 w-full rounded-xl bg-raised px-4 text-start text-[15px] text-fg outline-none hairline transition-colors placeholder:text-subtle focus:ring-2 focus:ring-accent/42"
             />
           </div>
         ) : null}
@@ -224,7 +224,7 @@ function LoginForm() {
 
       <p className="mt-6 text-center text-[12.5px] text-subtle">
         لا تملك حسابًا؟{' '}
-        <Link href="/onboarding" className="font-medium text-brand-400 hover:underline">
+        <Link href="/onboarding" className="font-medium text-accent-ink hover:underline">
           ابدأ بمهمة ٦٠ ثانية
         </Link>
       </p>
@@ -254,7 +254,7 @@ export default function LoginPage() {
         <Suspense
           fallback={
             <div className="grid place-items-center py-20">
-              <Sparkle className="size-6 animate-pulse text-brand-400" />
+              <Sparkle className="size-6 animate-pulse text-accent-ink" />
             </div>
           }
         >

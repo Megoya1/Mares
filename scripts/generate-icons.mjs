@@ -1,9 +1,10 @@
 import sharp from 'sharp';
 import { writeFile, mkdir } from 'node:fs/promises';
 
-const BRAND = '#6D5EF8';
-const BRAND_DEEP = '#3F26C4';
-const AMBER = '#F5B942';
+// Matches the design system: near-black ink, lime as the single signal colour.
+const INK = '#17181C';
+const INK_DEEP = '#0C0D10';
+const LIME = '#C9F53E';
 
 /**
  * The mark: three bars snapped to a right-hand alignment edge (the document is
@@ -25,7 +26,7 @@ function mark({ size = 512, bleed = true, bg = true } = {}) {
     const width = (edge - pad) * w;
     const isBroken = i === 2;
     const x = edge - width + (isBroken ? 26 * u : 0);
-    return `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${width.toFixed(2)}" height="${barH.toFixed(2)}" rx="${r.toFixed(2)}" fill="${isBroken ? AMBER : '#FFFFFF'}" ${isBroken ? '' : 'opacity="0.94"'}/>`;
+    return `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${width.toFixed(2)}" height="${barH.toFixed(2)}" rx="${r.toFixed(2)}" fill="${isBroken ? LIME : '#FFFFFF'}" ${isBroken ? '' : 'opacity="0.94"'}/>`;
   });
 
   const guide = `<rect x="${(edge - 2 * u).toFixed(2)}" y="${(top - 34 * u).toFixed(2)}" width="${(4 * u).toFixed(2)}" height="${(barH * 4 + gap * 3 + 68 * u).toFixed(2)}" rx="${(2 * u).toFixed(2)}" fill="#FFFFFF" opacity="0.42"/>`;
@@ -37,8 +38,8 @@ function mark({ size = 512, bleed = true, bg = true } = {}) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 ${s} ${s}">
   <defs>
     <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="${BRAND}"/>
-      <stop offset="1" stop-color="${BRAND_DEEP}"/>
+      <stop offset="0" stop-color="${INK}"/>
+      <stop offset="1" stop-color="${INK_DEEP}"/>
     </linearGradient>
   </defs>
   ${backdrop}
@@ -62,18 +63,18 @@ function ogCard() {
     const width = (edge - left) * wr;
     const broken = i === 2;
     const x = edge - width + (broken ? 18 : 0);
-    return `<rect x="${x}" y="${y}" width="${width}" height="${barH}" rx="${barH / 2}" fill="${broken ? AMBER : '#FFFFFF'}" opacity="${broken ? 1 : 0.9}"/>`;
+    return `<rect x="${x}" y="${y}" width="${width}" height="${barH}" rx="${barH / 2}" fill="${broken ? LIME : '#FFFFFF'}" opacity="${broken ? 1 : 0.9}"/>`;
   });
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0C0D14"/>
-      <stop offset="1" stop-color="#141026"/>
+      <stop offset="0" stop-color="#0C0D10"/>
+      <stop offset="1" stop-color="#15171A"/>
     </linearGradient>
     <radialGradient id="glow" cx="0.82" cy="0.2" r="0.7">
-      <stop offset="0" stop-color="${BRAND}" stop-opacity="0.42"/>
-      <stop offset="1" stop-color="${BRAND}" stop-opacity="0"/>
+      <stop offset="0" stop-color="${INK}" stop-opacity="0.42"/>
+      <stop offset="1" stop-color="${INK}" stop-opacity="0"/>
     </radialGradient>
   </defs>
   <rect width="${w}" height="${h}" fill="url(#bg)"/>
@@ -83,11 +84,11 @@ function ogCard() {
   ${bars.join('\n  ')}
   <g transform="translate(96,${h / 2 - 84})">
     <rect width="168" height="168" rx="38" fill="url(#mk)"/>
-    <defs><linearGradient id="mk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${BRAND}"/><stop offset="1" stop-color="${BRAND_DEEP}"/></linearGradient></defs>
+    <defs><linearGradient id="mk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${INK}"/><stop offset="1" stop-color="${INK_DEEP}"/></linearGradient></defs>
     <rect x="122" y="40" width="3" height="90" rx="1.5" fill="#FFFFFF" opacity="0.45"/>
     <rect x="42" y="46" width="82" height="17" rx="8.5" fill="#FFFFFF" opacity="0.94"/>
     <rect x="66" y="72" width="58" height="17" rx="8.5" fill="#FFFFFF" opacity="0.94"/>
-    <rect x="58" y="98" width="74" height="17" rx="8.5" fill="${AMBER}"/>
+    <rect x="58" y="98" width="74" height="17" rx="8.5" fill="${LIME}"/>
   </g>
 </svg>`;
 }

@@ -47,7 +47,7 @@ function renderInline(line: string, keyPrefix: string): ReactNode[] {
       return (
         <code
           key={key}
-          className="rounded-md bg-sunken px-1.5 py-0.5 font-mono text-[0.88em] text-brand-400"
+          className="rounded-md bg-sunken px-1.5 py-0.5 font-mono text-[0.88em] text-accent-ink"
         >
           {run.text}
         </code>
@@ -185,7 +185,7 @@ export function Markdown({ source, className }: { source: string; className?: st
               className={cn(
                 'space-y-1.5 ps-5',
                 block.ordered ? 'list-decimal' : 'list-disc',
-                'marker:text-brand-400',
+                'marker:text-accent-ink',
               )}
             >
               {block.items.map((item, i) => (
@@ -201,7 +201,7 @@ export function Markdown({ source, className }: { source: string; className?: st
           return (
             <blockquote
               key={key}
-              className="rounded-e-xl border-s-2 border-brand-500/60 bg-brand-500/5 py-2.5 ps-4 pe-3 text-fg/90"
+              className="rounded-e-xl border-s-2 border-accent/60 bg-accent-wash py-2.5 ps-4 pe-3 text-fg/90"
             >
               {block.lines.map((line, i) => (
                 <p key={`${key}-${i}`}>{renderInline(line, `${key}-${i}`)}</p>

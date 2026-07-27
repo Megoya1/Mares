@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
-import { Badge, CreditChip } from '@/components/ui/badge';
+import { Badge } from '@/components/ui/badge';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { Markdown } from '@/components/ui/markdown';
@@ -52,8 +52,13 @@ export function WorkPanel({
   const requiredCount = spec.count ?? 1;
   const locked = submission.status === 'approved' || submission.status === 'in_review';
 
+  /* A scenario must be chosen before work can be handed in — the art director
+     cannot review a deliverable without knowing which brief it answers. */
+  const needsVariant = (task.variants?.length ?? 0) > 0 && !submission.variant_choice;
+
   const canSubmit =
     !locked &&
+    !needsVariant &&
     (!task.requires_upload || files.length >= requiredCount) &&
     checkedCount === criteria.length;
 
@@ -93,11 +98,11 @@ export function WorkPanel({
       tone: online ? 'success' : 'offline',
       title: online ? 'تم التسليم' : 'التسليم في قائمة الإرسال',
       body: online
-        ? `أضيف ${task.credit_reward} كريدت إلى رصيدك. التدقيق الآلي يعمل الآن.`
+        ? 'عملك في قائمة مراجعة ماجد. التدقيق الآلي يعمل الآن.'
         : 'محفوظ على جهازك ويُرسل تلقائيًا عند عودة الاتصال.',
       duration: 6000,
     });
-  }, [task.id, task.credit_reward, notes, checked, online, toast]);
+  }, [task.id, notes, checked, online, toast]);
 
   return (
     <motion.div
@@ -116,7 +121,7 @@ export function WorkPanel({
         <CardHeader
           icon={<Target className="size-[18px]" />}
           title="شرح الأداة"
-          subtitle="مقفل حتى تطلبه — بمقابل من رصيدك"
+          subtitle="مشمول في سعر التحدي — يُفتح بعد أول محاولة"
         />
         <CardBody>
           <HintPanel taskId={task.id} toolSlug={task.tool_slug} />
@@ -129,9 +134,7 @@ export function WorkPanel({
           <CardHeader
             icon={<Send className="size-[18px]" />}
             title="ارفع عملك"
-            subtitle={
-              online ? 'يُرفع مباشرة إلى الاستوديو' : 'بدون اتصال — يُحفظ محليًا ويُرسل تلقائيًا'
-            }
+            subtitle={online ? 'يُرفع مباشرة إلى الاستوديو' : 'يحتاج اتصالًا — الرفع مباشر'}
           />
           <CardBody>
             <Dropzone taskId={task.id} spec={spec} files={files} disabled={locked} />
@@ -208,7 +211,7 @@ export function WorkPanel({
               disabled={locked}
               onChange={(event) => setNotes(event.target.value)}
               placeholder="القرار الذي تشك فيه، والسؤال الذي تريد جوابه في جلسة النقد."
-              className="mt-2 w-full resize-y rounded-xl bg-raised px-4 py-3 text-[13.5px] leading-6 text-fg outline-none hairline transition-colors placeholder:text-subtle focus:ring-2 focus:ring-brand-500/40 disabled:opacity-60"
+              className="mt-2 w-full resize-y rounded-xl bg-raised px-4 py-3 text-[13.5px] leading-6 text-fg outline-none hairline transition-colors placeholder:text-subtle focus:ring-2 focus:ring-accent/42 disabled:opacity-60"
             />
             <p className="mt-1.5 h-4 text-[11px] text-subtle">
               {savedAt ? `حُفظت المسوّدة ${formatRelative(new Date(savedAt))}` : ''}
@@ -286,6 +289,7 @@ export function WorkPanel({
             {!canSubmit ? (
               <p className="mt-2.5 flex items-start gap-2 text-[11.5px] leading-5 text-warn-400">
                 <Alert className="mt-px size-3.5 shrink-0" />
+                {needsVariant ? 'اختر سيناريو العميل من البريف. ' : ''}
                 {task.requires_upload && files.length < requiredCount
                   ? `ينقص ${requiredCount - files.length} ملف. `
                   : ''}
@@ -318,17 +322,26 @@ export function WorkPanel({
       >
         <div className="space-y-3">
           <div className="rounded-xl bg-sunken px-4 py-3">
-            <p className="text-[12.5px] text-muted">
-              بعد التسليم يدخل عملك قائمة مراجعة المديرة الفنية، ولا يمكن تعديله حتى تطلب هي ذلك.
+            <p className="text-[12.5px] leading-[1.75] text-muted">
+              بعد التسليم يدخل عملك قائمة مراجعة ماجد أحمد، ولا يمكن تعديله حتى يطلب هو ذلك.
             </p>
           </div>
-          <div className="flex items-center justify-between rounded-xl bg-credit-500/10 px-4 py-3 ring-1 ring-inset ring-credit-500/22">
-            <span className="text-[12.5px] text-credit-400">مكافأة التسليم</span>
-            <CreditChip amount={task.credit_reward} signed />
+          {/*
+            What the learner gets for finishing. Not credits — those were spent
+            getting in here. Saying it plainly is better than leaving a gap where
+            a reward used to be.
+          */}
+          <div className="rounded-xl bg-accent-wash px-4 py-3 ring-1 ring-inset ring-accent/22">
+            <p className="text-[12.5px] font-medium text-accent-ink">ماذا تكسب</p>
+            <p className="mt-1 text-[12px] leading-[1.75] text-muted">
+              تقييمًا من ١٠٠ ونقدًا مكتوبًا باسمه، ويومًا مُعتمدًا في سجلك، وعملًا يصلح لدراسة حالة
+              تُعرض. لا كريدت — الكريدت ثمن الدخول، والاجتياز هو المكسب.
+            </p>
           </div>
           {!online ? (
             <p className="rounded-xl bg-warn-500/10 px-3.5 py-3 text-[12px] leading-5 text-warn-400 ring-1 ring-inset ring-warn-500/25">
-              أنت غير متصل. سيُسجَّل التسليم على جهازك ويُرسل بالكامل — بالملفات — عند عودة الشبكة.
+              أنت غير متصل. سيُسجَّل التسليم على جهازك ويُرسل عند عودة الشبكة — تأكّد أن ملفاتك رُفعت
+              قبل ذلك.
             </p>
           ) : null}
         </div>

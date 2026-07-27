@@ -28,18 +28,7 @@ import { clearLearnerData, estimateStorage, metaGet } from '@/lib/offline/db';
 import { isSupabaseConfigured } from '@/lib/env';
 import { bytesToSize, cn } from '@/lib/utils';
 import { creditsLabel, formatNumber, formatRelative } from '@/lib/format';
-import type { CreditReason } from '@/types/database';
-
-const REASON_LABELS: Record<CreditReason, string> = {
-  signup_grant: 'رصيد ترحيبي',
-  day_one_shock: 'مهمة اليوم الأول',
-  task_completed: 'تسليم مهمة',
-  streak_bonus: 'مكافأة سلسلة',
-  review_attendance: 'حضور جلسة نقد',
-  hint_unlock: 'فتح شرح أداة',
-  portfolio_export: 'تصدير ملف أعمال',
-  manual_adjust: 'تعديل يدوي',
-};
+import { REASON_LABELS } from '@/lib/data/billing';
 
 export default function SettingsPage() {
   const { theme, setTheme } = useTheme();
@@ -126,7 +115,7 @@ export default function SettingsPage() {
                 className={cn(
                   'flex items-center justify-center gap-2.5 rounded-xl py-3.5 text-[13.5px] font-medium transition-colors',
                   theme === value
-                    ? 'bg-brand-500/12 text-brand-400 ring-1 ring-inset ring-brand-500/35'
+                    ? 'bg-accent-wash text-accent-ink ring-1 ring-inset ring-accent/38'
                     : 'bg-raised text-muted hairline hover:text-fg',
                 )}
               >
@@ -156,8 +145,8 @@ export default function SettingsPage() {
               tone="credit"
             />
             <Stat
-              label="إجمالي المكتسب"
-              value={formatNumber(credits?.lifetimeEarned ?? 0)}
+              label="إجمالي ما دخل"
+              value={formatNumber(credits?.lifetimeGranted ?? 0)}
               tone="success"
             />
             <Stat label="إجمالي المصروف" value={formatNumber(credits?.lifetimeSpent ?? 0)} />

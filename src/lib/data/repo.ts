@@ -7,7 +7,6 @@ import {
   metaSet,
   type CachedTask,
   type LocalSubmission,
-  type QueuedBlob,
 } from '@/lib/offline/db';
 import { enqueue } from '@/lib/offline/outbox';
 import { getSupabaseBrowser } from '@/lib/supabase/client';
@@ -15,9 +14,9 @@ import { isSupabaseConfigured } from '@/lib/env';
 import { getDeviceId, uuid } from '@/lib/utils';
 import type {
   AuditResult,
-  CreditLedgerEntry,
   DayOneResult,
   HintMedia,
+  HintReveal,
   Portfolio,
   PortfolioItem,
   ReviewSession,
@@ -28,15 +27,26 @@ import type {
   Task,
 } from '@/types/database';
 import {
-  DAY_ONE_SOLUTION,
-  DEMO_DAYS,
-  DEMO_SESSIONS,
-  DEMO_SPRINT,
-  DEMO_TASKS,
-  HINT_TITLES,
-  SIGNUP_GRANT,
-  SPRINT_ID,
-} from '@/lib/data/content';
+  DAYS,
+  SESSIONS,
+  SPRINTS,
+  TASKS,
+  TRACKS,
+  TRACK_ORDER,
+  type TrackSlug,
+} from '@/lib/data/curriculum';
+import { SHOCK_SOLUTIONS, SHOCK_TASKS, trackForShock } from '@/lib/data/shocks';
+import { HINT_TITLES } from '@/lib/data/hints';
+import { appendLedger, getCredits, getLedger } from '@/lib/data/ledger';
+import { applyDueGrants, getUnlocks } from '@/lib/data/billing';
+
+/* The ledger lives one layer down so `billing.ts` can share it; re-exported
+ * here because every screen already reaches for the repository. */
+export { getCredits, getLedger };
+export type { CreditsSummary } from '@/lib/data/ledger';
+
+/** Curriculum tasks plus the onboarding shocks, which are addressable too. */
+const ALL_TASKS = [...TASKS, ...SHOCK_TASKS];
 
 /**
  * Repository — the single data access point for every screen.
@@ -72,7 +82,19 @@ export function notifyChange() {
 
 const META_SEEDED = 'seeded-version';
 const META_STARTED_ON = 'enrollment.started_on';
-const SEED_VERSION = 3;
+const META_TRACK = 'enrollment.track';
+const SEED_VERSION = 6;
+
+/**
+ * Credits handed to a demo install.
+ *
+ * Only ever granted when no Supabase project is configured. Without it every
+ * challenge past the free one is locked and the app cannot be reviewed at all;
+ * with it, the reviewer can walk the whole paid path. It is labelled as demo
+ * money in the ledger and on the wallet screen, so it can never be mistaken for
+ * a real starting balance — a real account starts at zero.
+ */
+const DEMO_GRANT = 1600;
 
 function todayMinus(days: number): string {
   const d = new Date();
@@ -89,6 +111,10 @@ export async function bootstrapLocal(): Promise<void> {
   const db = await getDb();
   if (!db) return;
 
+  // Runs on every boot, not just the first: a subscription that rolled into a
+  // new month owes a grant, and it must land before any screen reads a balance.
+  await applyDueGrants();
+
   const seeded = await metaGet<number>(META_SEEDED);
   if (seeded === SEED_VERSION) return;
 
@@ -98,8 +124,8 @@ export async function bootstrapLocal(): Promise<void> {
   const cachedAt = Date.now();
 
   await Promise.all([
-    ...DEMO_DAYS.map((day) => dayStore.put({ ...day, cachedAt })),
-    ...DEMO_TASKS.map((task) => taskStore.put({ ...task, cachedAt })),
+    ...DAYS.map((day) => dayStore.put({ ...day, cachedAt })),
+    ...ALL_TASKS.map((task) => taskStore.put({ ...task, cachedAt })),
     tx.done,
   ]);
 
@@ -110,32 +136,82 @@ export async function bootstrapLocal(): Promise<void> {
   }
 
   if (!isSupabaseConfigured && (await getLedger()).length === 0) {
-    await creditLocal(SIGNUP_GRANT, 'signup_grant', 'رصيد ترحيبي', 'signup:local');
+    await appendLedger({
+      delta: DEMO_GRANT,
+      reason: 'demo_grant',
+      note: 'رصيد عرض — ليس رصيدًا حقيقيًا',
+      idempotencyKey: 'demo_grant:local',
+    });
   }
 
   await metaSet(META_SEEDED, SEED_VERSION);
   notifyChange();
 }
 
-export function getSprint() {
-  return DEMO_SPRINT;
+/* -------------------------------------------------------------------------- */
+/* Track selection                                                            */
+/* -------------------------------------------------------------------------- */
+
+export function getSprints() {
+  return SPRINTS;
+}
+
+/** The track the learner is currently working in. Defaults to Foundations. */
+export async function getActiveTrack(): Promise<TrackSlug> {
+  const stored = await metaGet<TrackSlug>(META_TRACK);
+  return stored && stored in TRACKS ? stored : 'foundations';
+}
+
+export async function setActiveTrack(track: TrackSlug): Promise<void> {
+  await metaSet(META_TRACK, track);
+  notifyChange();
+}
+
+export async function getActiveSprint() {
+  const track = await getActiveTrack();
+  return SPRINTS.find((s) => s.slug === track) ?? SPRINTS[0]!;
+}
+
+/** Per-track completion, for the track switcher and the admin roster. */
+export async function getTrackProgress(): Promise<
+  Record<TrackSlug, { done: number; total: number }>
+> {
+  const submissions = await getSubmissions();
+  const done = new Set(
+    submissions
+      .filter((s) => ['submitted', 'in_review', 'approved'].includes(s.status))
+      .map((s) => s.task_id),
+  );
+
+  return Object.fromEntries(
+    TRACK_ORDER.map((slug) => {
+      const sprintId = TRACKS[slug].id;
+      const dayIds = new Set(DAYS.filter((d) => d.sprint_id === sprintId).map((d) => d.id));
+      const tasks = TASKS.filter((t) => dayIds.has(t.sprint_day_id));
+      return [
+        slug,
+        { done: tasks.filter((t) => done.has(t.id)).length, total: tasks.length },
+      ];
+    }),
+  ) as Record<TrackSlug, { done: number; total: number }>;
 }
 
 /* -------------------------------------------------------------------------- */
 /* Reads                                                                      */
 /* -------------------------------------------------------------------------- */
 
-export async function getDays(): Promise<SprintDay[]> {
+export async function getDays(sprintId?: string): Promise<SprintDay[]> {
   const db = await getDb();
-  if (!db) return DEMO_DAYS;
-  const rows = await db.getAll('days');
-  if (rows.length === 0) return DEMO_DAYS;
-  return rows.sort((a, b) => a.day_number - b.day_number);
+  const source = db ? await db.getAll('days') : [];
+  const rows = source.length > 0 ? source : DAYS;
+  return rows
+    .filter((d) => !sprintId || d.sprint_id === sprintId)
+    .sort((a, b) => a.day_number - b.day_number);
 }
 
 export async function getTasks(): Promise<CachedTask[]> {
   const db = await getDb();
-  const fallback = DEMO_TASKS.map((t) => ({ ...t, cachedAt: 0 }));
+  const fallback = ALL_TASKS.map((t) => ({ ...t, cachedAt: 0 }));
   if (!db) return fallback;
   const rows = await db.getAll('tasks');
   if (rows.length === 0) return fallback;
@@ -145,12 +221,12 @@ export async function getTasks(): Promise<CachedTask[]> {
 export async function getTask(taskId: string): Promise<CachedTask | null> {
   const db = await getDb();
   if (!db) {
-    const local = DEMO_TASKS.find((t) => t.id === taskId);
+    const local = ALL_TASKS.find((t) => t.id === taskId);
     return local ? { ...local, cachedAt: 0 } : null;
   }
   const row = await db.get('tasks', taskId);
   if (row) return row;
-  const local = DEMO_TASKS.find((t) => t.id === taskId);
+  const local = ALL_TASKS.find((t) => t.id === taskId);
   return local ? { ...local, cachedAt: 0 } : null;
 }
 
@@ -169,48 +245,18 @@ export async function getSubmissionForTask(taskId: string): Promise<LocalSubmiss
   return rows.sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0] ?? null;
 }
 
-export async function getHintUnlocks(): Promise<Set<string>> {
+export async function getHintReveals(): Promise<Map<string, HintReveal>> {
   const db = await getDb();
-  if (!db) return new Set();
+  if (!db) return new Map();
   const rows = await db.getAll('hints');
-  return new Set(rows.map((r) => r.task_id));
-}
-
-export async function getLedger(): Promise<CreditLedgerEntry[]> {
-  const db = await getDb();
-  if (!db) return [];
-  const rows = await db.getAll('ledger');
-  return rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
-}
-
-export interface CreditsSummary {
-  balance: number;
-  lifetimeEarned: number;
-  lifetimeSpent: number;
-  recent: CreditLedgerEntry[];
-}
-
-export async function getCredits(): Promise<CreditsSummary> {
-  const ledger = await getLedger();
-  let earned = 0;
-  let spent = 0;
-  for (const entry of ledger) {
-    if (entry.delta > 0) earned += entry.delta;
-    else spent += -entry.delta;
-  }
-  return {
-    balance: earned - spent,
-    lifetimeEarned: earned,
-    lifetimeSpent: spent,
-    recent: ledger.slice(0, 12),
-  };
+  return new Map(rows.map((row) => [row.task_id, row]));
 }
 
 export async function getSessions(): Promise<ReviewSession[]> {
   const db = await getDb();
-  if (!db) return DEMO_SESSIONS;
+  if (!db) return SESSIONS;
   const rows = await db.getAll('sessions');
-  const source: ReviewSession[] = rows.length > 0 ? rows : DEMO_SESSIONS;
+  const source: ReviewSession[] = rows.length > 0 ? rows : SESSIONS;
   return [...source].sort((a, b) => a.starts_at.localeCompare(b.starts_at));
 }
 
@@ -259,29 +305,48 @@ function computeUnlocked(
 
 export interface BoardDay {
   day: SprintDay;
+  /** Reached on the calendar and past the milestone gate. */
   unlocked: boolean;
+  /** Paid for — or free. Every task of the day is owned. */
+  purchased: boolean;
   rows: SprintBoardRow[];
   completedCount: number;
   totalCount: number;
-  creditsAvailable: number;
+  /** What opening this day costs, or 0 once it is owned. */
+  creditsToUnlock: number;
 }
 
 export interface Board {
+  track: TrackSlug;
+  sprintId: string;
   days: BoardDay[];
   startedOn: string;
   currentDay: number;
   completedTasks: number;
   totalTasks: number;
   streak: number;
-  creditsEarnedFromTasks: number;
+  /** Spent opening challenges in this track. */
+  creditsSpent: number;
+  /** Still to spend to finish the track. */
+  creditsRemaining: number;
+  /** Days bought (or granted free) in this track. */
+  purchasedCount: number;
 }
 
-export async function getBoard(): Promise<Board> {
-  const [days, tasks, submissions, hints] = await Promise.all([
-    getDays(),
+/**
+ * Builds the board for one track. Defaults to the learner's active track, so
+ * callers that do not care about tracks keep working unchanged.
+ */
+export async function getBoard(track?: TrackSlug): Promise<Board> {
+  const slug = track ?? (await getActiveTrack());
+  const sprintId = TRACKS[slug].id;
+
+  const [days, tasks, submissions, hints, unlocks] = await Promise.all([
+    getDays(sprintId),
     getTasks(),
     getSubmissions(),
-    getHintUnlocks(),
+    getHintReveals(),
+    getUnlocks(),
   ]);
 
   const startedOn = (await metaGet<string>(META_STARTED_ON)) ?? todayMinus(0);
@@ -306,7 +371,9 @@ export async function getBoard(): Promise<Board> {
 
   const doneStates: SubmissionState[] = ['submitted', 'in_review', 'approved'];
   let completedTasks = 0;
-  let creditsEarnedFromTasks = 0;
+  let creditsSpent = 0;
+  let creditsRemaining = 0;
+  let purchasedCount = 0;
 
   const boardDays: BoardDay[] = days.map((day) => {
     const unlocked = computeUnlocked(day, startedOn, submissionsByTask, tasksByDay, days);
@@ -315,12 +382,12 @@ export async function getBoard(): Promise<Board> {
     const rows: SprintBoardRow[] = dayTasks.map((task) => {
       const submission = submissionsByTask.get(task.id) ?? null;
       const isDone = submission ? doneStates.includes(submission.status) : false;
-      if (isDone) {
-        completedTasks += 1;
-        creditsEarnedFromTasks += task.credit_reward;
-      }
+      const unlock = unlocks.get(task.id);
+      if (isDone) completedTasks += 1;
+      if (unlock) creditsSpent += unlock.credits_paid;
+      else creditsRemaining += task.credit_cost;
       return {
-        sprint_id: SPRINT_ID,
+        sprint_id: sprintId,
         day_id: day.id,
         day_number: day.day_number,
         day_title: day.title,
@@ -332,8 +399,7 @@ export async function getBoard(): Promise<Board> {
         task_kind: task.kind,
         client_name: task.client_name,
         estimated_minutes: task.estimated_minutes,
-        credit_reward: task.credit_reward,
-        hint_cost: task.hint_cost,
+        credit_cost: task.credit_cost,
         tool_slug: task.tool_slug,
         requires_upload: task.requires_upload,
         is_day_one_shock: task.is_day_one_shock,
@@ -342,8 +408,11 @@ export async function getBoard(): Promise<Board> {
         sync_status: submission?.sync_status ?? null,
         score: submission?.score ?? null,
         submitted_at: submission?.submitted_at ?? null,
-        hint_unlocked: hints.has(task.id),
+        hint_revealed: hints.has(task.id),
+        purchased: unlock != null,
         unlocked,
+        skill_objective: task.skill_objective,
+        variant_choice: submission?.variant_choice ?? null,
       };
     });
 
@@ -351,26 +420,36 @@ export async function getBoard(): Promise<Board> {
       (r) => r.submission_status && doneStates.includes(r.submission_status),
     ).length;
 
+    // A day with no tasks cannot be "owned"; treating it as purchased would let
+    // an empty day render as available work.
+    const purchased = rows.length > 0 && rows.every((r) => r.purchased);
+    if (purchased) purchasedCount += 1;
+
     return {
       day,
       unlocked,
+      purchased,
       rows,
       completedCount,
       totalCount: rows.length,
-      creditsAvailable: rows.reduce((sum, r) => sum + r.credit_reward, 0),
+      creditsToUnlock: rows.filter((r) => !r.purchased).reduce((sum, r) => sum + r.credit_cost, 0),
     };
   });
 
   const lastUnlocked = [...boardDays].reverse().find((d) => d.unlocked);
 
   return {
+    track: slug,
+    sprintId,
     days: boardDays,
     startedOn,
     currentDay: lastUnlocked?.day.day_number ?? 1,
     completedTasks,
     totalTasks: boardDays.reduce((sum, d) => sum + d.totalCount, 0),
     streak: computeStreak(submissions),
-    creditsEarnedFromTasks,
+    creditsSpent,
+    creditsRemaining,
+    purchasedCount,
   };
 }
 
@@ -398,38 +477,6 @@ function computeStreak(submissions: LocalSubmission[]): number {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Credits (local ledger)                                                     */
-/* -------------------------------------------------------------------------- */
-
-async function creditLocal(
-  delta: number,
-  reason: CreditLedgerEntry['reason'],
-  note: string | null,
-  idempotencyKey: string,
-): Promise<void> {
-  const db = await getDb();
-  if (!db) return;
-
-  const existing = await db.getAll('ledger');
-  if (existing.some((e) => e.idempotency_key === idempotencyKey)) return;
-
-  const balance = existing.reduce((sum, e) => sum + e.delta, 0);
-
-  await db.put('ledger', {
-    id: uuid(),
-    user_id: (await metaGet<string>('user.id')) ?? 'local',
-    delta,
-    reason,
-    ref_type: null,
-    ref_id: null,
-    balance_after: balance + delta,
-    note,
-    idempotency_key: idempotencyKey,
-    created_at: new Date().toISOString(),
-  });
-}
-
-/* -------------------------------------------------------------------------- */
 /* Writes                                                                     */
 /* -------------------------------------------------------------------------- */
 
@@ -441,6 +488,7 @@ function emptySubmission(taskId: string, clientUuid: string): LocalSubmission {
     task_id: taskId,
     enrollment_id: null,
     client_uuid: clientUuid,
+    variant_choice: null,
     status: 'draft',
     sync_status: 'pending',
     sync_attempts: 0,
@@ -484,6 +532,8 @@ export interface SaveSubmissionInput {
   notes?: string | null;
   selfReview?: Record<string, unknown>;
   response?: Record<string, unknown>;
+  /** Which of the day's three client scenarios the learner is answering. */
+  variantChoice?: string | null;
 }
 
 /**
@@ -500,6 +550,8 @@ export async function saveSubmission(input: SaveSubmissionInput): Promise<LocalS
   const next: LocalSubmission = {
     ...current,
     status: input.status,
+    variant_choice:
+      input.variantChoice !== undefined ? input.variantChoice : current.variant_choice,
     notes: input.notes !== undefined ? input.notes : current.notes,
     self_review: input.selfReview ?? current.self_review,
     response: input.response ?? current.response,
@@ -521,6 +573,7 @@ export async function saveSubmission(input: SaveSubmissionInput): Promise<LocalS
       client_uuid: next.client_uuid,
       task_id: next.task_id,
       status: next.status,
+      variant_choice: next.variant_choice,
       notes: next.notes,
       self_review: next.self_review,
       response: next.response,
@@ -529,18 +582,17 @@ export async function saveSubmission(input: SaveSubmissionInput): Promise<LocalS
     },
   });
 
-  // Reward locally so the credits chip moves instantly; the server ledger
-  // (idempotent on the same logical key) becomes the truth after sync.
+  /*
+   * Delivering pays no credits.
+   *
+   * This is the load-bearing rule of the whole economy: the reward for finishing
+   * a challenge is the pass — the score, the critique, the case study, the day
+   * marked done. If work paid credits, the first purchase would fund every
+   * challenge after it and the platform would stop earning at the exact moment
+   * the learner started getting value. What a submission does trigger is the
+   * micro-audit, which is a cost to us, not a payout to them.
+   */
   if (becomingSubmitted && (input.status === 'submitted' || input.status === 'in_review')) {
-    const task = await getTask(input.taskId);
-    if (task && task.credit_reward > 0) {
-      await creditLocal(
-        task.credit_reward,
-        'task_completed',
-        task.title,
-        `task_completed:${task.id}`,
-      );
-    }
     await enqueue({
       kind: 'audit.request',
       groupKey: next.client_uuid,
@@ -552,96 +604,147 @@ export async function saveSubmission(input: SaveSubmissionInput): Promise<LocalS
   return next;
 }
 
-/** Queues files for upload; they are stored as blobs until the network returns. */
-export async function queueFiles(taskId: string, files: File[]): Promise<LocalSubmission> {
+export interface UploadOutcome {
+  submission: LocalSubmission;
+  /** Files that reached storage. */
+  uploaded: SubmissionFile[];
+  /** Name → reason, for the ones that did not. */
+  failed: { name: string; error: string }[];
+}
+
+/**
+ * Uploads straight to storage.
+ *
+ * Design files are big. Holding them in the browser to send later meant paying
+ * for a copy on the device, a copy in storage, and every support conversation
+ * about the copy that never arrived — for a case that barely exists in a course
+ * people take at a desk. So an upload now either succeeds or reports why, and
+ * the learner retries. `onProgress` walks the batch so the UI can show which
+ * file is moving.
+ *
+ * Nothing is written into the submission's file list until storage has confirmed
+ * it, which is what stops a review from opening on a path that holds no object.
+ */
+export async function uploadFiles(
+  taskId: string,
+  files: File[],
+  onProgress?: (done: number, total: number, name: string) => void,
+): Promise<UploadOutcome> {
   const db = await getDb();
   const submission = await ensureDraft(taskId);
+  const supabase = getSupabaseBrowser();
   const userId = (await metaGet<string>('user.id')) ?? 'local';
-  const queued: QueuedBlob[] = [];
-  const descriptors: SubmissionFile[] = [];
 
-  for (const file of files) {
-    const id = uuid();
+  const uploaded: SubmissionFile[] = [];
+  const failed: { name: string; error: string }[] = [];
+
+  for (const [index, file] of files.entries()) {
+    onProgress?.(index, files.length, file.name);
+
     const safeName = file.name.replace(/[^\w.\-؀-ۿ]+/g, '_');
-    const storagePath = `${userId}/${taskId}/${id}-${safeName}`;
-    queued.push({
-      id,
-      clientUuid: submission.client_uuid,
-      taskId,
-      name: file.name,
-      mime: file.type || 'application/octet-stream',
-      size: file.size,
-      storagePath,
-      blob: file,
-      createdAt: Date.now(),
-      uploaded: false,
-    });
-    descriptors.push({
+    const storagePath = `${userId}/${taskId}/${uuid()}-${safeName}`;
+    const descriptor: SubmissionFile = {
       storage_path: storagePath,
       name: file.name,
       size: file.size,
       mime: file.type || 'application/octet-stream',
       captured_at: new Date().toISOString(),
+    };
+
+    if (!supabase || !isSupabaseConfigured) {
+      // Demo mode: there is no bucket to upload to, so the descriptor stands in
+      // for the object and the workspace shows the file it would have sent.
+      uploaded.push(descriptor);
+      continue;
+    }
+
+    const { error } = await supabase.storage
+      .from('submissions')
+      .upload(storagePath, file, { contentType: descriptor.mime, upsert: false });
+
+    if (error) failed.push({ name: file.name, error: error.message });
+    else uploaded.push(descriptor);
+  }
+
+  onProgress?.(files.length, files.length, '');
+
+  const next: LocalSubmission = {
+    ...submission,
+    files: [...submission.files, ...uploaded],
+    updated_at: new Date().toISOString(),
+  };
+
+  if (db) await db.put('submissions', next);
+
+  // Re-state the file list so a submission already sent picks up the new files.
+  if (uploaded.length > 0) {
+    await enqueue({
+      kind: 'submission.upsert',
+      groupKey: next.client_uuid,
+      payload: {
+        client_uuid: next.client_uuid,
+        task_id: next.task_id,
+        status: next.status,
+        variant_choice: next.variant_choice,
+        notes: next.notes,
+        self_review: next.self_review,
+        response: next.response,
+        device_id: next.device_id,
+        client_at: next.client_created_at,
+      },
     });
+  }
+
+  notifyChange();
+  return { submission: next, uploaded, failed };
+}
+
+/** Drops a file from the submission, and from storage when it is really there. */
+export async function removeFile(taskId: string, storagePath: string): Promise<void> {
+  const db = await getDb();
+  const submission = await getSubmissionForTask(taskId);
+  if (!submission) return;
+
+  const supabase = getSupabaseBrowser();
+  if (supabase && isSupabaseConfigured) {
+    // A failure here leaves an orphaned object, which a storage lifecycle rule
+    // reaps. Blocking the learner on it would be the worse trade.
+    await supabase.storage.from('submissions').remove([storagePath]);
   }
 
   const next: LocalSubmission = {
     ...submission,
-    files: [...submission.files, ...descriptors],
-    sync_status: 'pending',
+    files: submission.files.filter((file) => file.storage_path !== storagePath),
     updated_at: new Date().toISOString(),
   };
 
-  if (db) {
-    const tx = db.transaction(['submissions', 'blobs'], 'readwrite');
-    await Promise.all([
-      tx.objectStore('submissions').put(next),
-      ...queued.map((q) => tx.objectStore('blobs').put(q)),
-      tx.done,
-    ]);
-  }
+  if (db) await db.put('submissions', next);
 
-  for (const q of queued) {
-    await enqueue({
-      kind: 'submission.file',
-      groupKey: submission.client_uuid,
-      payload: { blob_id: q.id, storage_path: q.storagePath },
-    });
-  }
-
-  notifyChange();
-  return next;
-}
-
-export async function removeQueuedFile(taskId: string, storagePath: string): Promise<void> {
-  const db = await getDb();
-  const submission = await getSubmissionForTask(taskId);
-  if (!db || !submission) return;
-
-  const blobs = await db.getAllFromIndex('blobs', 'by_client_uuid', submission.client_uuid);
-  const match = blobs.find((b) => b.storagePath === storagePath);
-
-  const tx = db.transaction(['submissions', 'blobs'], 'readwrite');
-  await Promise.all([
-    tx.objectStore('submissions').put({
-      ...submission,
-      files: submission.files.filter((f) => f.storage_path !== storagePath),
-      updated_at: new Date().toISOString(),
-    }),
-    match ? tx.objectStore('blobs').delete(match.id) : Promise.resolve(),
-    tx.done,
-  ]);
+  await enqueue({
+    kind: 'submission.upsert',
+    groupKey: next.client_uuid,
+    payload: {
+      client_uuid: next.client_uuid,
+      task_id: next.task_id,
+      status: next.status,
+      variant_choice: next.variant_choice,
+      notes: next.notes,
+      self_review: next.self_review,
+      response: next.response,
+      device_id: next.device_id,
+      client_at: next.client_created_at,
+    },
+  });
 
   notifyChange();
 }
 
-export async function getQueuedBlobUrl(storagePath: string): Promise<string | null> {
-  const db = await getDb();
-  if (!db) return null;
-  const all = await db.getAll('blobs');
-  const match = all.find((b) => b.storagePath === storagePath);
-  if (!match) return null;
-  return URL.createObjectURL(match.blob);
+/** Signed URL for a stored file, or null in demo mode where no object exists. */
+export async function getFileUrl(storagePath: string): Promise<string | null> {
+  const supabase = getSupabaseBrowser();
+  if (!supabase || !isSupabaseConfigured) return null;
+  const { data } = await supabase.storage.from('submissions').createSignedUrl(storagePath, 3600);
+  return data?.signedUrl ?? null;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -649,36 +752,61 @@ export async function getQueuedBlobUrl(storagePath: string): Promise<string | nu
 /* -------------------------------------------------------------------------- */
 
 export interface HintState {
-  unlocked: boolean;
-  cost: number;
+  revealed: boolean;
+  /** The challenge has to be owned before its tutorial exists at all. */
+  purchased: boolean;
+  /** The learner has actually tried: a file, or a real note. */
+  attempted: boolean;
+  /** Revealed early. Visible to the art director in the review. */
+  revealedBeforeAttempt: boolean;
   media: HintMedia | null;
   title: string;
-  affordable: boolean;
+}
+
+/**
+ * Has this learner made an attempt worth calling one?
+ *
+ * A file, or a note with something in it. The threshold is deliberately low —
+ * the lock exists to stop the reflex of watching the answer before reading the
+ * brief, not to make anyone prove themselves.
+ */
+function hasAttempted(submission: LocalSubmission | null): boolean {
+  if (!submission) return false;
+  if (submission.status !== 'draft') return true;
+  if (submission.files.length > 0) return true;
+  return (submission.notes ?? '').trim().length >= 40;
 }
 
 export async function getHintState(taskId: string): Promise<HintState> {
-  const [task, unlocks, credits] = await Promise.all([
+  const [task, reveals, unlocks, submission] = await Promise.all([
     getTask(taskId),
-    getHintUnlocks(),
-    getCredits(),
+    getHintReveals(),
+    getUnlocks(),
+    getSubmissionForTask(taskId),
   ]);
-  const cost = task?.hint_cost ?? 0;
-  const unlocked = unlocks.has(taskId);
+
+  const reveal = reveals.get(taskId);
   const slug = task?.tool_slug ?? '';
+  // A zero-priced challenge (the taster) carries its tutorial with it.
+  const purchased = unlocks.has(taskId) || (task?.credit_cost ?? 0) <= 0;
 
   return {
-    unlocked,
-    cost,
-    affordable: credits.balance >= cost,
+    revealed: reveal != null,
+    purchased,
+    attempted: hasAttempted(submission),
+    revealedBeforeAttempt: reveal?.before_attempt ?? false,
     title: HINT_TITLES[slug] ?? 'شرح الأداة',
-    media: unlocked ? await resolveHintMedia(taskId) : null,
+    media: reveal ? await resolveHintMedia(taskId) : null,
   };
 }
 
 /**
- * Hint media resolution. With a live project the signed URL comes from the
- * server; offline we fall back to the locally cached descriptor so a hint that
- * was already paid for stays watchable on a plane.
+ * Resolves the tutorial's media.
+ *
+ * The signed URL is memoised on the cached task so re-opening the panel does not
+ * re-sign it. The video itself is never cached on the device — it is paid
+ * content, and a copy sitting in Cache Storage is a copy that can be pulled out
+ * of it.
  */
 async function resolveHintMedia(taskId: string): Promise<HintMedia | null> {
   const db = await getDb();
@@ -704,35 +832,43 @@ async function resolveHintMedia(taskId: string): Promise<HintMedia | null> {
   } satisfies HintMedia & { poster?: string; captions_url?: string };
 }
 
-export async function unlockHint(taskId: string): Promise<{ ok: boolean; reason?: string }> {
-  const [task, credits, unlocks] = await Promise.all([
+/**
+ * Reveals the tutorial. Costs nothing — it was paid for with the challenge.
+ *
+ * The only gate is having tried first, and even that one can be forced: refusing
+ * outright would just send the learner to YouTube. Forcing it is recorded on the
+ * reveal instead, so the critique can be about the right thing.
+ */
+export async function revealHint(taskId: string): Promise<{ ok: boolean; reason?: string }> {
+  const [task, reveals, unlocks, submission] = await Promise.all([
     getTask(taskId),
-    getCredits(),
-    getHintUnlocks(),
+    getHintReveals(),
+    getUnlocks(),
+    getSubmissionForTask(taskId),
   ]);
+
   if (!task) return { ok: false, reason: 'المهمة غير موجودة' };
-  if (unlocks.has(taskId)) return { ok: true };
-  if (credits.balance < task.hint_cost) {
-    return { ok: false, reason: 'رصيد الكريدت لا يكفي' };
+  if (reveals.has(taskId)) return { ok: true };
+
+  if (!unlocks.has(taskId) && task.credit_cost > 0) {
+    return { ok: false, reason: 'افتح التحدي أولًا — الشرح يأتي معه.' };
   }
+
+  const beforeAttempt = !hasAttempted(submission);
+  const record: HintReveal = {
+    user_id: (await metaGet<string>('user.id')) ?? 'local',
+    task_id: taskId,
+    before_attempt: beforeAttempt,
+    revealed_at: new Date().toISOString(),
+  };
 
   const db = await getDb();
-  if (db) {
-    await db.put('hints', {
-      task_id: taskId,
-      credits_paid: task.hint_cost,
-      unlocked_at: new Date().toISOString(),
-    });
-  }
-
-  if (task.hint_cost > 0) {
-    await creditLocal(-task.hint_cost, 'hint_unlock', task.title, `hint:${taskId}`);
-  }
+  if (db) await db.put('hints', record);
 
   await enqueue({
-    kind: 'hint.unlock',
+    kind: 'hint.reveal',
     groupKey: `hint:${taskId}`,
-    payload: { task_id: taskId },
+    payload: { task_id: taskId, before_attempt: beforeAttempt },
   });
 
   notifyChange();
@@ -750,7 +886,7 @@ export async function completeDayOne(
 ): Promise<DayOneResult> {
   const supabase = getSupabaseBrowser();
 
-  // Authoritative path: the server holds the answer key and pays the bonus.
+  // Authoritative path: the server holds the answer key.
   if (supabase && navigator.onLine) {
     const clientUuid = (await getSubmissionForTask(taskId))?.client_uuid ?? uuid();
     const { data, error } = await supabase.rpc('complete_day_one', {
@@ -760,25 +896,42 @@ export async function completeDayOne(
       p_elapsed_ms: elapsedMs,
     });
     if (!error && data) {
-      await applyDayOneLocally(taskId, answer, elapsedMs, data.correct, data.credits_awarded);
+      await applyDayOneLocally(taskId, answer, elapsedMs, data.correct, data.percentile);
       return data;
     }
   }
 
-  // Offline / demo path: grade against the bundled key.
-  const correct = answer === DAY_ONE_SOLUTION.answer;
-  const awarded = correct ? (elapsedMs <= 20000 ? 75 : 50) : 20;
-  await applyDayOneLocally(taskId, answer, elapsedMs, correct, awarded);
-  const credits = await getCredits();
+  // Demo path: grade against the bundled key for this track's shock.
+  const track = trackForShock(taskId) ?? (await getActiveTrack());
+  const solution = SHOCK_SOLUTIONS[track];
+  const correct = answer === solution.answer;
+  const percentile = estimatePercentile(correct, elapsedMs);
+  await applyDayOneLocally(taskId, answer, elapsedMs, correct, percentile);
 
   return {
     submission_id: (await getSubmissionForTask(taskId))?.id ?? uuid(),
-    credits_awarded: awarded,
-    balance: credits.balance,
     correct,
     elapsed_ms: elapsedMs,
-    explanation: DAY_ONE_SOLUTION.explanation,
+    percentile,
+    explanation: solution.explanation,
   };
+}
+
+/**
+ * Where this answer sits against everyone else's.
+ *
+ * A local estimate from the observed cohort distribution: about two in three get
+ * it right, and the median correct answer lands near 24 seconds. The server
+ * returns the real figure when there is one — this only has to be defensible on
+ * the free screen, and being wrong by a few points there costs nothing.
+ */
+function estimatePercentile(correct: boolean, elapsedMs: number): number {
+  if (!correct) return Math.max(4, Math.round(28 - elapsedMs / 4000));
+  const seconds = elapsedMs / 1000;
+  if (seconds <= 10) return 97;
+  if (seconds <= 20) return 88;
+  if (seconds <= 35) return 74;
+  return 61;
 }
 
 async function applyDayOneLocally(
@@ -786,7 +939,7 @@ async function applyDayOneLocally(
   answer: string,
   elapsedMs: number,
   correct: boolean,
-  awarded: number,
+  percentile: number,
 ): Promise<void> {
   const db = await getDb();
   const submission = await ensureDraft(taskId);
@@ -801,9 +954,8 @@ async function applyDayOneLocally(
   };
   if (db) await db.put('submissions', next);
 
-  await creditLocal(awarded, 'day_one_shock', 'مهمة اليوم الأول', `day_one:${taskId}`);
   await metaSet('onboarding.completed', true);
-  await metaSet('day_one.result', { correct, elapsedMs, awarded });
+  await metaSet('day_one.result', { correct, elapsedMs, percentile });
 
   await enqueue({
     kind: 'dayOne.complete',
@@ -824,7 +976,7 @@ export async function hasCompletedOnboarding(): Promise<boolean> {
 }
 
 export async function getDayOneResult() {
-  return metaGet<{ correct: boolean; elapsedMs: number; awarded: number }>('day_one.result');
+  return metaGet<{ correct: boolean; elapsedMs: number; percentile: number }>('day_one.result');
 }
 
 /* -------------------------------------------------------------------------- */
@@ -945,20 +1097,33 @@ export async function refreshFromServer(): Promise<boolean> {
 
   await metaSet('user.id', user.id);
 
-  const [daysRes, tasksRes, subsRes, ledgerRes, sessionsRes, hintsRes, enrollRes] =
-    await Promise.all([
-      supabase.from('sprint_days').select('*').order('day_number'),
-      supabase.from('tasks').select('*').order('order_index'),
-      supabase.from('submissions').select('*').eq('user_id', user.id),
-      supabase.from('credit_ledger').select('*').eq('user_id', user.id),
-      supabase.from('review_sessions').select('*').order('starts_at'),
-      supabase.from('hint_unlocks').select('*').eq('user_id', user.id),
-      supabase.from('enrollments').select('*').eq('user_id', user.id).limit(1),
-    ]);
+  const [
+    daysRes,
+    tasksRes,
+    subsRes,
+    ledgerRes,
+    sessionsRes,
+    hintsRes,
+    enrollRes,
+    unlocksRes,
+    purchasesRes,
+    subscriptionRes,
+  ] = await Promise.all([
+    supabase.from('sprint_days').select('*').order('day_number'),
+    supabase.from('tasks').select('*').order('order_index'),
+    supabase.from('submissions').select('*').eq('user_id', user.id),
+    supabase.from('credit_ledger').select('*').eq('user_id', user.id),
+    supabase.from('review_sessions').select('*').order('starts_at'),
+    supabase.from('hint_reveals').select('*').eq('user_id', user.id),
+    supabase.from('enrollments').select('*').eq('user_id', user.id).limit(1),
+    supabase.from('challenge_unlocks').select('*').eq('user_id', user.id),
+    supabase.from('purchases').select('*').eq('user_id', user.id),
+    supabase.from('subscriptions').select('*').eq('user_id', user.id).limit(1),
+  ]);
 
   const cachedAt = Date.now();
   const tx = db.transaction(
-    ['days', 'tasks', 'submissions', 'ledger', 'sessions', 'hints'],
+    ['days', 'tasks', 'submissions', 'ledger', 'sessions', 'hints', 'unlocks', 'purchases'],
     'readwrite',
   );
 
@@ -998,21 +1163,35 @@ export async function refreshFromServer(): Promise<boolean> {
     }
   }
   if (hintsRes.data) {
-    for (const row of hintsRes.data) {
-      writes.push(
-        tx.objectStore('hints').put({
-          task_id: row.task_id,
-          credits_paid: row.credits_paid,
-          unlocked_at: row.unlocked_at,
-        }),
-      );
-    }
+    const store = tx.objectStore('hints');
+    writes.push(store.clear());
+    for (const row of hintsRes.data) writes.push(store.put(row));
+  }
+  if (unlocksRes.data) {
+    // Replaced wholesale: the server decides what has been paid for, and a local
+    // unlock the server rejected must disappear rather than linger as free access.
+    const store = tx.objectStore('unlocks');
+    writes.push(store.clear());
+    for (const row of unlocksRes.data) writes.push(store.put(row));
+  }
+  if (purchasesRes.data) {
+    const store = tx.objectStore('purchases');
+    writes.push(store.clear());
+    for (const row of purchasesRes.data) writes.push(store.put(row));
   }
 
   await Promise.all([...writes, tx.done]);
 
   const enrollment = enrollRes.data?.[0];
   if (enrollment) await metaSet(META_STARTED_ON, enrollment.started_on);
+
+  // Null is meaningful: a subscription that lapsed server-side has to stop
+  // looking active here too.
+  await metaSet('billing.subscription', subscriptionRes.data?.[0] ?? null);
+
+  // Imported lazily to keep `profile.ts` free to import from here.
+  const { hydrateProfileFromServer } = await import('@/lib/data/profile');
+  await hydrateProfileFromServer();
 
   await metaSet('last-sync', Date.now());
   notifyChange();
