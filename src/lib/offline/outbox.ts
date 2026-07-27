@@ -43,7 +43,14 @@ export async function enqueue(input: {
 
   // Collapse consecutive updates to the same logical row: a learner typing in
   // the notes field should not create 40 queue entries.
-  if (input.kind === 'submission.upsert' || input.kind === 'portfolio.save' || input.kind === 'rsvp.set') {
+  const collapsible: OutboxEntry['kind'][] = [
+    'submission.upsert',
+    'portfolio.save',
+    'rsvp.set',
+    'profile.save',
+    'subscription.save',
+  ];
+  if (collapsible.includes(input.kind)) {
     const existing = await db.getAllFromIndex('outbox', 'by_group', input.groupKey);
     const supersedable = existing.filter((e) => e.kind === input.kind && e.status === 'pending');
     for (const stale of supersedable) {
@@ -52,7 +59,6 @@ export async function enqueue(input: {
   }
 
   await db.put('outbox', entry);
-  requestBackgroundSync();
   return entry;
 }
 
@@ -127,24 +133,3 @@ export async function discardEntry(id: string): Promise<void> {
   await markDone(id);
 }
 
-/**
- * Asks the service worker to finish the drain even if the tab closes. Falls back
- * silently on browsers without Background Sync (Safari) — the in-page engine
- * still runs on the next visit.
- */
-export function requestBackgroundSync(): void {
-  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
-
-  navigator.serviceWorker.ready
-    .then(async (registration) => {
-      const withSync = registration as ServiceWorkerRegistration & {
-        sync?: { register: (tag: string) => Promise<void> };
-      };
-      if (withSync.sync) {
-        await withSync.sync.register('design-os-outbox');
-      }
-    })
-    .catch(() => {
-      /* Background Sync unavailable — nothing to do. */
-    });
-}

@@ -14,20 +14,24 @@ import { cn } from '@/lib/utils';
 
 const KIND_LABELS: Record<string, string> = {
   'submission.upsert': 'تسليم مهمة',
-  'submission.file': 'رفع ملف',
   'dayOne.complete': 'مهمة اليوم الأول',
-  'hint.unlock': 'فتح شرح أداة',
+  'hint.reveal': 'فتح شرح أداة',
+  'challenge.unlock': 'فتح تحدٍّ',
+  'purchase.record': 'تسجيل فاتورة',
+  'subscription.save': 'تحديث الاشتراك',
+  'profile.save': 'حفظ الملف الشخصي',
   'rsvp.set': 'تأكيد حضور جلسة',
   'portfolio.save': 'حفظ ملف الأعمال',
   'audit.request': 'تدقيق آلي',
 };
 
 /**
- * Connection + queue status.
+ * Connection + write-queue status.
  *
- * Deliberately always visible rather than only on failure: in an offline-first
- * app the learner's main anxiety is "did my work actually save?", and a
- * permanent, specific answer to that is worth the header space.
+ * Always visible rather than only on failure. The learner's real question is
+ * "did my work actually save?", and a permanent, specific answer is worth the
+ * header space — more so now that files upload immediately and only small
+ * mutations pass through the queue, so a non-empty queue is genuinely unusual.
  */
 export function SyncIndicator() {
   const { online, sync, retry } = useOffline();
@@ -95,7 +99,7 @@ export function SyncIndicator() {
         open={open}
         onClose={() => setOpen(false)}
         title="حالة المزامنة"
-        description="كل ما تنجزه يُحفظ على جهازك أولًا، ثم يُرسل تلقائيًا."
+        description="الملفات تُرفع فورًا. ما ينتظر هنا هو التسليمات والملاحظات فقط."
         size="md"
         footer={
           <>

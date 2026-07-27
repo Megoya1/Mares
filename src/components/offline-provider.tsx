@@ -9,7 +9,6 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { usePathname } from 'next/navigation';
 import { bootstrapLocal, refreshFromServer } from '@/lib/data/repo';
 import { getSyncSnapshot, startSyncEngine, syncNow, watchSync, type SyncSnapshot } from '@/lib/offline/sync';
 import { retryFailed } from '@/lib/offline/outbox';
@@ -31,7 +30,6 @@ const OfflineContext = createContext<OfflineContextValue | null>(null);
 
 export function OfflineProvider({ children }: { children: ReactNode }) {
   const { toast } = useToast();
-  const pathname = usePathname();
   // Network state is read from the browser rather than mirrored into React.
   const online = useOnlineStatus();
   const [ready, setReady] = useState(false);
@@ -65,7 +63,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       toast({
         tone: 'success',
         title: 'عاد الاتصال',
-        body: 'تتم مزامنة ما أنجزته أثناء انقطاع الشبكة.',
+        body: 'يُرسل ما لم يُرسل بعد.',
       });
       void syncNow();
       void refreshFromServer();
@@ -74,8 +72,8 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
     const goOffline = () => {
       toast({
         tone: 'offline',
-        title: 'أنت غير متصل',
-        body: 'يمكنك متابعة العمل — كل شيء يُحفظ على جهازك ويُرسل تلقائيًا.',
+        title: 'انقطع الاتصال',
+        body: 'المسودات تُحفظ على جهازك، لكن الرفع والتسليم يحتاجان اتصالًا.',
         duration: 6000,
       });
     };
@@ -136,32 +134,6 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
     };
   }, []);
-
-  /*
-   * Route-document warming.
-   *
-   * A client-side App Router navigation fetches an RSC payload, not HTML, so a
-   * route reached via <Link> has no document in the cache — and a hard reload of
-   * it while offline would fall through to the offline page. Reporting each
-   * visited route lets the service worker fetch its document once, in the
-   * background, so the URL survives a cold offline launch.
-   */
-  useEffect(() => {
-    if (!online || !pathname) return;
-    if (!('serviceWorker' in navigator)) return;
-
-    const timer = setTimeout(() => {
-      navigator.serviceWorker.ready
-        .then((registration) => {
-          registration.active?.postMessage({ type: 'CACHE_PAGES', urls: [pathname] });
-        })
-        .catch(() => {
-          /* no active worker (dev mode) — nothing to warm */
-        });
-    }, 1200);
-
-    return () => clearTimeout(timer);
-  }, [pathname, online]);
 
   const applyUpdate = useCallback(() => {
     waiting?.postMessage({ type: 'SKIP_WAITING' });

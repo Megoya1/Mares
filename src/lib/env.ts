@@ -31,3 +31,21 @@ export const serverEnv = {
 };
 
 export const isGeminiConfigured = () => Boolean(serverEnv.geminiApiKey);
+
+/**
+ * Payments. Server-only — the secret key must never reach a bundle.
+ *
+ * The client learns whether payments are live from the separate public flag
+ * `NEXT_PUBLIC_PAYMENTS_LIVE`, so it can choose a provider without ever being
+ * told anything about the credentials behind it.
+ */
+const paymentSecret = process.env.PAYMENT_SECRET_KEY?.trim() ?? '';
+
+export const paymentsEnv = {
+  provider: process.env.PAYMENT_PROVIDER?.trim() || 'moyasar',
+  secretKey: paymentSecret,
+  /** Verifies the gateway's server-to-server callback. */
+  webhookSecret: process.env.PAYMENT_WEBHOOK_SECRET?.trim() ?? '',
+  siteUrl,
+  isConfigured: Boolean(paymentSecret && siteUrl),
+};

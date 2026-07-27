@@ -461,22 +461,30 @@
  * The signature motif: a vertical alignment guide, borrowed from the logo and
  * from the Day 1 Shock. Used to mark the inline-start edge of a content column.
  */
+/*
+ * Alignment guide — a vertical rule that fades out, the same device the
+ * Foundations track teaches on day one.
+ *
+ * The pseudo-element has to be nested inside the utility: `@utility` names must
+ * be plain identifiers, so `@utility guide::before` is not a selector Tailwind
+ * will accept.
+ */
 @utility guide {
   position: relative;
-}
 
-@utility guide::before {
-  content: '';
-  position: absolute;
-  inset-block: 0.25rem;
-  inset-inline-start: 0;
-  width: 2px;
-  border-radius: 2px;
-  background: linear-gradient(
-    to bottom,
-    var(--color-accent-500),
-    oklch(82% 0.2 120 / 0.08)
-  );
+  &::before {
+    content: '';
+    position: absolute;
+    inset-block: 0.25rem;
+    inset-inline-start: 0;
+    width: 2px;
+    border-radius: 2px;
+    background: linear-gradient(
+      to bottom,
+      var(--color-accent-500),
+      oklch(82% 0.2 120 / 0.08)
+    );
+  }
 }
 
 @utility grid-bg {

@@ -2,7 +2,7 @@
   "name": "design-os",
   "version": "1.0.0",
   "private": true,
-  "description": "Design OS \u2014 Apprenticeship OS / Agency Simulator (EdTech 3.0)",
+  "description": "Design OS — Apprenticeship OS / Agency Simulator (EdTech 3.0)",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -14,7 +14,8 @@
     "icons": "node scripts/generate-icons.mjs",
     "db:reset": "supabase db reset",
     "db:push": "supabase db push",
-    "db:types": "supabase gen types typescript --local > src/types/database.ts"
+    "db:types": "supabase gen types typescript --local > src/types/database.ts",
+    "seed:generate": "node scripts/generate-seed.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.3",

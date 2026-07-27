@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Card, CardBody, CardHeader, Eyebrow, Stat } from '@/components/ui/card';
 import { Badge, CreditChip } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, ButtonLink } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { ProgressBar } from '@/components/ui/progress';
 import { useTheme } from '@/components/theme';
@@ -27,8 +27,7 @@ import { getCredits, getSubmissions, notifyChange } from '@/lib/data/repo';
 import { clearLearnerData, estimateStorage, metaGet } from '@/lib/offline/db';
 import { isSupabaseConfigured } from '@/lib/env';
 import { bytesToSize, cn } from '@/lib/utils';
-import { creditsLabel, formatNumber, formatRelative } from '@/lib/format';
-import { REASON_LABELS } from '@/lib/data/billing';
+import { creditsLabel, formatNumber } from '@/lib/format';
 
 export default function SettingsPage() {
   const { theme, setTheme } = useTheme();
@@ -89,7 +88,7 @@ export default function SettingsPage() {
           {name ? name : 'حسابك'}
         </h1>
         <p className="mt-2 text-[13.5px] leading-6 text-muted">
-          المظهر، الرصيد، والتخزين على هذا الجهاز.
+          المظهر، والرصيد، والتخزين المؤقت على هذا الجهاز.
         </p>
       </header>
 
@@ -129,56 +128,34 @@ export default function SettingsPage() {
       </Card>
 
       {/* -------------------------------------------------------------- credits */}
+      {/*
+        A pointer, not a second wallet. Balances, the ledger, receipts and the
+        subscription all live on /wallet; duplicating any of it here would mean
+        two screens to keep in step and two places for them to disagree.
+      */}
       <Card id="credits">
         <CardHeader
           icon={<Coin className="size-[18px]" />}
-          title="رصيد الكريدت"
-          subtitle="تُكسب بالتسليم، وتُصرف على شرح الأدوات"
+          title="الرصيد والاشتراك"
+          subtitle="الكريدت يُصرف لفتح التحديات"
           action={<CreditChip amount={credits?.balance ?? 0} />}
         />
         <CardBody>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Stat
-              label="الرصيد الحالي"
-              value={formatNumber(credits?.balance ?? 0)}
-              hint={creditsLabel(credits?.balance ?? 0)}
-              tone="credit"
-            />
-            <Stat
-              label="إجمالي ما دخل"
-              value={formatNumber(credits?.lifetimeGranted ?? 0)}
-              tone="success"
-            />
-            <Stat label="إجمالي المصروف" value={formatNumber(credits?.lifetimeSpent ?? 0)} />
+          <p className="measure text-[13px] leading-[1.8] text-muted">
+            رصيدك الحالي{' '}
+            <span className="num font-semibold text-credit-400">
+              {formatNumber(credits?.balance ?? 0)}
+            </span>{' '}
+            {creditsLabel(credits?.balance ?? 0)}. كل الحركات والفواتير وحالة اشتراكك في المحفظة.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2.5">
+            <ButtonLink href="/wallet" size="sm">
+              افتح المحفظة
+            </ButtonLink>
+            <ButtonLink href="/pricing" size="sm" variant="secondary">
+              الخطط والحزم
+            </ButtonLink>
           </div>
-
-          {credits && credits.recent.length > 0 ? (
-            <div className="mt-4">
-              <p className="text-[12px] font-medium text-muted">آخر الحركات</p>
-              <ul className="mt-2.5 divide-y divide-[var(--hairline)] overflow-hidden rounded-xl bg-sunken">
-                {credits.recent.map((entry) => (
-                  <li key={entry.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-                    <span className="min-w-0">
-                      <span className="block truncate text-[12.5px] text-fg">
-                        {entry.note ?? REASON_LABELS[entry.reason]}
-                      </span>
-                      <span className="mt-0.5 block text-[11px] text-subtle">
-                        {formatRelative(entry.created_at)}
-                      </span>
-                    </span>
-                    <span
-                      className={cn(
-                        'num shrink-0 text-[13px] font-semibold',
-                        entry.delta > 0 ? 'text-success-400' : 'text-danger-400',
-                      )}
-                    >
-                      {entry.delta > 0 ? `+${entry.delta}` : entry.delta}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
         </CardBody>
       </Card>
 
@@ -187,7 +164,7 @@ export default function SettingsPage() {
         <CardHeader
           icon={online ? <Cloud className="size-[18px]" /> : <CloudOff className="size-[18px]" />}
           title="التخزين والمزامنة"
-          subtitle="العمل يُحفظ على جهازك أولًا"
+          subtitle="ذاكرة مؤقتة لسرعة الفتح — لا وضع بلا اتصال"
           action={
             <Badge tone={online ? 'success' : 'warn'} dot>
               {online ? 'متصل' : 'غير متصل'}

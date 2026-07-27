@@ -444,16 +444,9 @@ export function startSyncEngine(): () => void {
   const onVisible = () => {
     if (document.visibilityState === 'visible') void syncNow();
   };
-  const onSwMessage = (event: MessageEvent) => {
-    if ((event.data as { type?: string } | null)?.type === 'design-os:drain-outbox') {
-      void syncNow();
-    }
-  };
-
   window.addEventListener('online', onOnline);
   window.addEventListener('offline', onOffline);
   document.addEventListener('visibilitychange', onVisible);
-  navigator.serviceWorker?.addEventListener('message', onSwMessage);
 
   // A slow trickle catches entries whose backoff expired while the tab sat idle.
   timer = setInterval(() => void syncNow(), 45_000);
@@ -464,7 +457,6 @@ export function startSyncEngine(): () => void {
     window.removeEventListener('online', onOnline);
     window.removeEventListener('offline', onOffline);
     document.removeEventListener('visibilitychange', onVisible);
-    navigator.serviceWorker?.removeEventListener('message', onSwMessage);
     if (timer) clearInterval(timer);
     started = false;
   };
