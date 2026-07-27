@@ -11,6 +11,7 @@ import { DayOneShock } from '@/components/onboarding/day-one-shock';
 import { useToast } from '@/components/ui/toast';
 import { signUpWithPassword } from '@/lib/auth';
 import { hasCompletedOnboarding, setActiveTrack } from '@/lib/data/repo';
+import { saveProfile } from '@/lib/data/profile';
 import { TRACKS, TRACK_ORDER, TOTAL_CREDITS_BY_TRACK, type TrackSlug } from '@/lib/data/curriculum';
 import { shockTaskFor } from '@/lib/data/shocks';
 import { isSupabaseConfigured } from '@/lib/env';
@@ -62,6 +63,10 @@ export default function OnboardingPage() {
     }
 
     await setActiveTrack(track);
+
+    // Seed the profile from what was just typed, so /profile opens filled in
+    // rather than asking for the name a second time.
+    await saveProfile({ full_name: fullName.trim() || null });
 
     if (result.needsConfirmation) {
       // The account exists but has no session yet. The shock still runs — it is

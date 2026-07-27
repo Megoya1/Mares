@@ -285,14 +285,26 @@ export function AppShell({ children }: { children: ReactNode }) {
             })}
           </nav>
 
+          {/*
+            The one rule worth repeating on every screen, because it is the one
+            that explains every locked thing the learner will hit.
+          */}
           <div className="panel mt-6 p-4">
             <div className="flex items-center gap-2 text-accent-ink">
               <Layers className="size-4" />
-              <p className="text-[12px] font-semibold">سبرنت الهوية</p>
+              <p className="text-[12px] font-semibold">كيف يعمل الرصيد</p>
             </div>
             <p className="mt-2 text-[11.5px] leading-5 text-subtle">
-              يوم واحد يُفتح كل يوم. المهام المتاحة لا تنتظر — التسليم المتأخر يظهر للمديرة الفنية.
+              الكريدت يُصرف لفتح التحديات، ولا يعود بإنهائها. ما تكسبه من الإنهاء هو الاجتياز: تقييم
+              ماجد أحمد، ويوم مُعتمد، وعمل يصلح لملفك.
             </p>
+            <Link
+              href="/pricing"
+              onClick={() => setDrawer(false)}
+              className="mt-2.5 inline-block text-[11.5px] text-accent-ink transition-opacity hover:opacity-75"
+            >
+              الخطط والحزم
+            </Link>
           </div>
         </aside>
 

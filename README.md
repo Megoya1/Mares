@@ -5,6 +5,9 @@ course, they take a job. Fourteen days inside a simulated design studio: a clien
 one deliverable, a live art-director critique, and a case study at the end that is actually worth
 sending to someone.
 
+Three tracks — أسس التصميم, الفوتوشوب, تجربة المستخدم — of fourteen challenges each, all critiqued
+by **ماجد أحمد**, art director, twenty-five years.
+
 The entire interface is Arabic and strictly right-to-left.
 
 ---
@@ -14,14 +17,32 @@ The entire interface is Arabic and strictly right-to-left.
 Three product decisions drive most of the architecture:
 
 **Briefs replace lectures.** There is no video curriculum. Each day hands the learner a client
-email with constraints and a deadline. The tool tutorial exists — but it is locked behind a credit
-cost, so reaching for it is a deliberate choice made *after* struggling, not the default first step.
+email with constraints, a deadline, and three client scenarios to choose between. The tool tutorial
+comes with it — but it stays shut until a first attempt, so reaching for it is a deliberate choice
+made *after* struggling, not the default first step.
 
-**Local-first, not "offline-friendly."** Every screen renders from IndexedDB; the network is a
-background refresh. A learner on hotel wifi, in a lift, or on a metered connection composes work,
-attaches files and submits — and the durable outbox replays it exactly once when the connection
-returns. This also means the app runs with **zero configuration**: with no Supabase project
-connected it simply never reconciles, which is how the demo mode works.
+**Credits are spent, never earned.** They enter an account two ways — a subscription that grants a
+fixed number every billing month, or a pack bought outright — and leave it exactly one way:
+unlocking a challenge. Finishing a challenge pays *nothing* back. What it pays is the pass: a score
+from the art director, a critique with their name on it, a day marked done, a case study that can
+be shown. Crediting work back into the balance would make the sprint self-funding after the first
+purchase, which is the one thing a paid platform cannot let happen. Exactly one challenge is free
+per account, whichever the learner opens first, on top of the always-free 60-second taster.
+
+That rule is enforced in Postgres, not in the client: `settle_purchase` and `grant_due_credits` are
+the only two functions that can create credits, both are revoked from every client role, and both
+are reachable only by the service role — from a signature-verified gateway callback and from the
+scheduler respectively.
+
+**A cache, not an offline mode.** Every screen renders from IndexedDB and the network is a
+background refresh — a performance decision, not a feature. The platform does not promise offline
+use: media is not pre-cached, files are not queued on the device, and there is no background sync.
+Those cost real storage and real support time for a case that barely exists in a course people take
+at a desk, and once tutorials became paid content, a copy sitting in Cache Storage was a copy that
+outlives the subscription that bought it. What survives is small: a write queue that retries JSON
+mutations through a flaky connection. The same cache is why the app runs with **zero
+configuration** — with no Supabase project connected it simply never reconciles, which is the demo
+mode.
 
 **The model measures, it never writes.** Gemini is used as a structured extractor bound to a JSON
 schema: counts, booleans, and short factual observations. It produces no feedback prose,
@@ -38,7 +59,8 @@ measurements. Filler text would actively devalue the live review the product is 
 | Language | TypeScript, `strict` + `noUncheckedIndexedAccess` |
 | Styling | Tailwind CSS v4 (CSS-first `@theme`), Framer Motion |
 | Backend | Supabase — Postgres, Row Level Security, Auth, Storage |
-| Offline | Hand-written service worker + IndexedDB (`idb`) + Background Sync |
+| Caching | Hand-written service worker (app shell only) + IndexedDB (`idb`) |
+| Payments | Provider seam with a demo implementation; Moyasar hosted invoices when configured |
 | AI | Google Gemini, structured output only (`responseSchema`) |
 | Fonts | IBM Plex Sans Arabic + IBM Plex Mono, self-hosted and subset |
 
@@ -129,7 +151,7 @@ supabase db reset              # applies migrations + seed
 
 ## Architecture
 
-### Local-first data flow
+### Data flow
 
 ```
                     ┌──────────────── reads ─────────────────┐
@@ -137,38 +159,40 @@ supabase db reset              # applies migrations + seed
   UI ──► repository ──► IndexedDB  ◄──── refreshFromServer ──┴── Supabase
            │                ▲
            │ writes         │ replay (exactly once)
-           └──► outbox ─────┴──────────► sync engine ──► Supabase RPC / Storage
+           └──► outbox ─────┴──────────► sync engine ──► Supabase RPC
+
+  files ──────────────────────────────────────────────────► Supabase Storage
+                                                             (direct, with progress)
 ```
 
-* **Reads** never touch the network. Every screen resolves from IndexedDB, so behaviour is
-  identical online, offline, and unconfigured.
-* **Writes** land locally *and* in a durable outbox in the same flow. The outbox drains in
-  insertion order within a `groupKey`, so file uploads always precede the submission row that
-  references them. Retries use exponential backoff capped at five minutes; after eight failures an
-  entry is parked and surfaced in the sync panel rather than retried forever.
-* **Idempotency** is the linchpin: `submissions.client_uuid` and
-  `credit_ledger.idempotency_key` are minted on the device before a row ever reaches the server, so
-  replaying a queued mutation is a no-op instead of a duplicate.
+* **Reads** never touch the network. Every screen resolves from IndexedDB, so the first paint never
+  waits on a round trip and a dropped request never blanks a screen.
+* **Writes** land locally *and* in a retry queue. Only small JSON mutations pass through it —
+  submissions, notes, RSVPs, profile edits. Retries use exponential backoff capped at five minutes;
+  after eight failures an entry is parked and surfaced in the sync panel rather than retried forever.
+* **Files upload directly**, with per-file progress and per-file failure. They used to be held in
+  IndexedDB and queued; that meant paying for a copy on the device, a copy in storage, and every
+  support conversation about the copy that never arrived. An upload now either succeeds or says why.
+* **Idempotency** is the linchpin: `submissions.client_uuid` and `credit_ledger.idempotency_key` are
+  minted on the device before a row ever reaches the server, so replaying a queued mutation — or a
+  payment gateway retrying its callback — is a no-op instead of a duplicate.
 
 ### Service worker strategies
 
 | Request | Strategy |
 | --- | --- |
-| Navigations | network-first → page cache → `/offline` |
+| Navigations | network-first → `/offline` |
 | `/_next/static/*` | cache-first (content-hashed, immutable) |
 | `/fonts`, `/icons` | cache-first |
-| Supabase Storage objects | stale-while-revalidate, LRU-trimmed to 60 entries |
-| Supabase REST / Auth | **network-only** — never cache a token or a stale row |
+| Everything on Supabase | **network-only** — never cached |
 | `/api/*` | network-only |
 
-Background Sync (`design-os-outbox`) wakes the page to drain the queue; Safari has no Background
-Sync, so the in-page engine picks it up on the next visit. The mutations are durable either way.
+Supabase is untouched across the board, and that includes Storage. Not auth (a token), not data (a
+balance), and not objects — those are paid tutorials and uploaded work, and a copy in Cache Storage
+outlives the subscription that bought it.
 
-One subtlety worth knowing: a client-side App Router navigation fetches an **RSC payload**, never an
-HTML document, so a route reached via `<Link>` has no document in the cache — and a hard reload of
-that URL while offline would fall through to `/offline`. The app therefore reports each route it
-visits to the worker (`CACHE_PAGES`), which fetches that document once in the background. Verified:
-a cold offline reload of `/task/<id>` renders the brief, the paid hint, and the credit balance.
+Documents are deliberately *not* cached either. A stale shell paired with a live paywall and a live
+balance is worse than an honest "no connection" screen, which is what `/offline` now says.
 
 ### Security model
 
@@ -177,6 +201,13 @@ Deny by default. Every table has RLS enabled with no permissive fallback.
 * **Credits never move from the client.** `user_credits` is a materialised balance maintained by a
   trigger over the append-only `credit_ledger`, and spends go through `award_credits()`, a
   SECURITY DEFINER function that takes a row lock. Double-spend is impossible from the browser.
+* **Money enters in exactly one place.** `settle_purchase()` and `grant_due_credits()` are the only
+  functions that can create credits from nothing. Both are revoked from `anon` and `authenticated`,
+  so the only callers are the signature-verified gateway callback and the scheduler. A browser with
+  the developer console open cannot talk its own balance upwards.
+* **Prices are re-derived server-side.** `unlock_challenge()` reads `tasks.credit_cost` itself, and
+  `/api/checkout` reads its own catalogue — a client that could name its own price could name zero.
+  The checkout callback reads the amount from our `purchases` row, never from the gateway payload.
 * **Answer keys and paid media are protected by column-level `GRANT`s**, because RLS is row-level
   and cannot hide a column. `tasks.solution` and `tasks.hint_media` are revoked from
   `authenticated`; the only paths to them are `complete_day_one()` and `get_task_hint()`.
@@ -205,21 +236,31 @@ Two Arabic-specific traps worth knowing about, both handled in `src/lib/format.t
 
 ## Database
 
-Nine core tables plus telemetry. Full DDL in `supabase/migrations/`.
+Full DDL in `supabase/migrations/`. The seed is **generated** from the TypeScript curriculum —
+forty-two days of prose kept in two places would drift, and the drift would only surface when a
+learner saw a different brief from the one being reviewed against:
+
+```bash
+npm run seed:generate    # rewrites supabase/migrations/*_seed.sql
+```
 
 | Table | Purpose |
 | --- | --- |
 | `profiles` | Extends `auth.users`; carries the Day 1 Shock activation record |
 | `cohorts` | Groups learners under an art director |
-| `sprints` · `sprint_days` · `tasks` | The curriculum. `tasks` holds the brief, deliverable spec, acceptance criteria, credit reward, hint price, and the interactive payload |
+| `sprints` · `sprint_days` · `tasks` | The curriculum. `tasks` holds the four sheet columns (objective, assignment, variants, deliverable), the deliverable spec, acceptance criteria, `credit_cost`, and the interactive payload |
+| `plans` · `credit_packs` | The price list. Mirrored in `src/lib/data/catalogue.ts` for rendering and re-derived server-side at checkout |
+| `subscriptions` · `purchases` | Billing state and receipts. Only `cancel_at_period_end` is writable by a learner |
+| `challenge_unlocks` | What has been paid for. A partial unique index makes "one free challenge per learner" an invariant of the database |
 | `enrollments` | Progress, streak, current day |
-| `submissions` | Learner work + **offline sync status** (`sync_status`, `sync_attempts`, `device_id`, `client_uuid`) + the AI audit |
+| `submissions` | Learner work + retry state (`sync_status`, `sync_attempts`, `device_id`, `client_uuid`) + the chosen variant + the AI audit |
 | `user_credits` · `credit_ledger` | Materialised balance over an append-only ledger |
 | `hint_unlocks` | Which tutorials have been paid for |
 | `review_sessions` · `review_rsvps` | The live review calendar |
 | `portfolios` · `portfolio_items` | The exporter |
 
-Key functions: `award_credits`, `unlock_hint`, `upsert_submission`, `complete_day_one`,
+Key functions: `award_credits`, `unlock_challenge`, `settle_purchase`, `grant_due_credits`,
+`reveal_hint`, `upsert_submission`, `complete_day_one`,
 `get_task_hint`, `is_day_unlocked`, `get_public_case_study`. The `v_sprint_board` view joins
 days × tasks × submissions × unlock state for the dashboard.
 
